@@ -8,6 +8,13 @@ Console.OutputEncoding = Encoding.UTF8;
 var repo = Directory.GetCurrentDirectory();
 if (!File.Exists(Path.Combine(repo, "manager.bat"))) { Console.Error.WriteLine("Запустите сборку из корня проекта WorkControl."); return 1; }
 var release = Path.Combine(repo, "release", "two-pc-pilot");
+if (args.Length == 2 && args[0] == "--build" && Guid.TryParseExact(args[1], "N", out _))
+    release = Path.Combine(release, "builds", args[1]);
+else if (args.Length > 0 && !(args.Length == 1 && args[0] == "--feedback"))
+{
+    Console.Error.WriteLine("Используйте --feedback или --build <идентификатор сборки>.");
+    return 1;
+}
 var zipPath = Path.Combine(release, args.Length > 0 && args[0] == "--feedback" ? "CLIENT_WORKCONTROL_FEEDBACK.zip" : "CLIENT_WORKCONTROL.zip");
 if (File.Exists(zipPath)) { Console.Error.WriteLine("Клиентский архив уже существует. Перезапись запрещена."); return 1; }
 var certificatePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkControl", "Pilot2PC", "certificate", "server.cer");

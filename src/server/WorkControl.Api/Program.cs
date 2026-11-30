@@ -15,6 +15,8 @@ using WorkControl.Api.Security;
 var builder = WebApplication.CreateBuilder(args);
 var mode = builder.Configuration["WorkControl:Mode"] ?? "Local";
 var isPilot = string.Equals(mode, "Pilot", StringComparison.OrdinalIgnoreCase);
+if (isPilot && builder.Configuration.GetValue<bool>("WorkControl:LauncherShutdown") && Console.IsInputRedirected)
+    builder.Services.AddHostedService<PilotShutdownService>();
 var configuredKeyPath = builder.Configuration["Security:DataProtectionKeyPath"];
 var keyPath = configuredKeyPath
     ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkControl", "keys");

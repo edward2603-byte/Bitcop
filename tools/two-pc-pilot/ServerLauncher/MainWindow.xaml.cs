@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private const string BaseUrl = "https://workcontrol-pilot.test:27520";
     private Process? _server;
     private bool _busy;
+    private bool _allowClose;
 
     public MainWindow()
     {
@@ -63,8 +64,9 @@ public partial class MainWindow : Window
             var plain = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
             try
             {
-                var info = new ProcessStartInfo(serverExecutable) { WorkingDirectory = serverDirectory, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                var info = new ProcessStartInfo(serverExecutable) { WorkingDirectory = serverDirectory, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
                 info.Environment["WorkControl__Mode"] = "Pilot";
+                info.Environment["WorkControl__LauncherShutdown"] = "true";
                 info.Environment["WorkControl__SeedSyntheticPilot"] = "true";
                 info.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
                 info.Environment["Security__PilotHost"] = "workcontrol-pilot.test";
@@ -115,7 +117,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or FormatException or InvalidOperationException or System.Net.Sockets.SocketException or Win32Exception or JsonException)
         {
-            var stopped = StopOwnedServer();
+            var stopped = await StopOwnedServerAsync();
             StatusText.Text = $"Запуск не завершён: {error.Message}" + (stopped ? "" : " Не удалось остановить запущенный процесс.");
             StartButton.IsEnabled = stopped;
             StopButton.IsEnabled = !stopped;
@@ -123,13 +125,17 @@ public partial class MainWindow : Window
         finally { _busy = false; }
     }
 
-    private void Stop_Click(object sender, RoutedEventArgs e)
+    private async void Stop_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
-        var stopped = StopOwnedServer();
+        _busy = true;
+        StopButton.IsEnabled = false;
+        StatusText.Text = "Сервер завершает работу; дождитесь сохранения данных…";
+        var stopped = await StopOwnedServerAsync();
         StatusText.Text = stopped ? "Сервер остановлен." : "Не удалось остановить сервер. Процесс не забыт; попробуйте ещё раз.";
         StartButton.IsEnabled = stopped;
         StopButton.IsEnabled = !stopped;
+        _busy = false;
     }
 
     private void Open_Click(object sender, RoutedEventArgs e)
@@ -138,23 +144,39 @@ public partial class MainWindow : Window
         catch (Win32Exception) { StatusText.Text = "Не удалось открыть браузер. Адрес панели: " + BaseUrl; }
     }
 
-    private void Window_Closing(object? sender, CancelEventArgs e)
+    private async void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (_allowClose) return;
         if (_busy) { e.Cancel = true; return; }
         if (_server is not null && MessageBox.Show("Остановить тестовый сервер и закрыть окно?", "WorkControl", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { e.Cancel = true; return; }
-        if (!StopOwnedServer()) { e.Cancel = true; StatusText.Text = "Не удалось остановить сервер. Окно оставлено открытым."; }
+        e.Cancel = true;
+        _busy = true;
+        StatusText.Text = "Сервер завершает работу; дождитесь сохранения данных…";
+        var stopped = await StopOwnedServerAsync();
+        _busy = false;
+        if (!stopped) { StatusText.Text = "Не удалось остановить сервер. Окно оставлено открытым."; return; }
+        _allowClose = true;
+        Close();
     }
 
-    private bool StopOwnedServer()
+    private async Task<bool> StopOwnedServerAsync()
     {
         if (_server is not null)
         {
             try
             {
-                if (!_server.HasExited) { _server.Kill(); if (!_server.WaitForExit(5000)) return false; }
+                if (!_server.HasExited)
+                {
+                    await _server.StandardInput.WriteLineAsync("WORKCONTROL_STOP");
+                    await _server.StandardInput.FlushAsync();
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                    await _server.WaitForExitAsync(timeout.Token);
+                }
             }
             catch (InvalidOperationException) { return false; }
             catch (Win32Exception) { return false; }
+            catch (IOException) { return false; }
+            catch (OperationCanceledException) { return false; }
             _server.Dispose();
             _server = null;
         }
