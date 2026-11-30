@@ -18,6 +18,10 @@ var isPilot = string.Equals(mode, "Pilot", StringComparison.OrdinalIgnoreCase);
 var configuredKeyPath = builder.Configuration["Security:DataProtectionKeyPath"];
 var keyPath = configuredKeyPath
     ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkControl", "keys");
+System.Net.IPAddress? pilotBindAddress = null;
+var pilotBindPort = 0;
+string? pilotCertificatePath = null;
+string? pilotCertificatePassword = null;
 
 if (isPilot)
 {
@@ -47,14 +51,36 @@ if (isPilot)
         !string.IsNullOrWhiteSpace(certificatePassword);
     if (!validDns || !validUrls || !validKeyPath || !validCertificate)
         throw new InvalidOperationException("PILOT запускается только с совпадающими HTTPS/DNS, внешним постоянным key ring и защищённым PFX/P12.");
+    var requestedBindAddress = builder.Configuration["Security:PilotBindAddress"];
+    if (!string.IsNullOrWhiteSpace(requestedBindAddress))
+    {
+        if (parsedUrls.Length != 1 || !System.Net.IPAddress.TryParse(requestedBindAddress, out pilotBindAddress) ||
+            pilotBindAddress.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
+            pilotBindAddress.Equals(System.Net.IPAddress.Any) || pilotBindAddress.Equals(System.Net.IPAddress.Broadcast))
+            throw new InvalidOperationException("Для PILOT требуется один конкретный IPv4-адрес прослушивания и один HTTPS URL.");
+        pilotBindPort = parsedUrls[0]!.Port;
+        pilotCertificatePath = certificatePath;
+        pilotCertificatePassword = certificatePassword;
+    }
     keyPath = fullKeyPath;
 }
 Directory.CreateDirectory(keyPath);
 
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 128 * 1024);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 128 * 1024;
+    if (pilotBindAddress is not null)
+        options.Listen(pilotBindAddress, pilotBindPort, listen => listen.UseHttps(pilotCertificatePath!, pilotCertificatePassword));
+});
 var databaseProvider = builder.Configuration["Database:Provider"] ?? "Sqlite";
 var connectionString = builder.Configuration.GetConnectionString("WorkControl")
     ?? throw new InvalidOperationException("Не задана строка подключения WorkControl.");
+var seedSyntheticPilot = builder.Configuration.GetValue<bool>("WorkControl:SeedSyntheticPilot");
+if (seedSyntheticPilot)
+{
+    if (!isPilot) throw new InvalidOperationException("Синтетическая база разрешена только в режиме PILOT.");
+    SyntheticPilotDatabase.EnsureIsolated(databaseProvider, connectionString);
+}
 builder.Services.AddDbContext<WorkControlDbContext>(options =>
 {
     if (string.Equals(databaseProvider, "Postgres", StringComparison.OrdinalIgnoreCase)) options.UseNpgsql(connectionString);
@@ -147,7 +173,14 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 if (app.Configuration.GetValue<bool>("Database:AutoMigrate"))
+{
     await DatabaseBootstrap.InitializeAsync(app.Services, seedLocalDemo: !isPilot);
+    if (seedSyntheticPilot)
+    {
+        await using var seedScope = app.Services.CreateAsyncScope();
+        await DemoData.SeedSyntheticPilotAsync(seedScope.ServiceProvider.GetRequiredService<WorkControlDbContext>());
+    }
+}
 
 if (args.Contains("--bootstrap-admin", StringComparer.OrdinalIgnoreCase))
 {

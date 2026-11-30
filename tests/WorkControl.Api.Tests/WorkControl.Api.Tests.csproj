@@ -14,5 +14,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/server/WorkControl.Api/WorkControl.Api.csproj" />
     <ProjectReference Include="../../src/agent/WorkControl.Agent/WorkControl.Agent.csproj" />
+    <ProjectReference Include="../../tools/two-pc-pilot/HostsSetup/WorkControl.HostsSetup.csproj" />
   </ItemGroup>
 </Project>

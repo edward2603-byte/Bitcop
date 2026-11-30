@@ -24,7 +24,7 @@ public sealed class AgentEventDispatcher(HttpClient httpClient, LocalEventStore 
     {
         var response = await httpClient.PostAsJsonAsync(
             $"{apiUrl.TrimEnd('/')}/api/agent/v1/enroll",
-            new AgentEnrollmentRequest(code, Environment.MachineName), cancellationToken);
+            new AgentEnrollmentRequest(code, AgentProfile.IsSyntheticPilot ? "TEST-CLIENT" : Environment.MachineName), cancellationToken);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<AgentEnrollmentResponse>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("API не вернул учётные данные агента.");

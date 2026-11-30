@@ -8,8 +8,7 @@ namespace WorkControl.Agent;
 public partial class MainWindow : Window
 {
     private readonly HttpClient _httpClient = new();
-    private readonly LocalEventStore _store = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkControl", "agent-buffer.db"));
+    private readonly LocalEventStore _store = new(Path.Combine(AgentProfile.DataDirectory, "agent-buffer.db"));
     private readonly AgentCredentialStore _credentialStore = new();
     private readonly ActivityOptions _activityOptions;
     private readonly AgentEventDispatcher _dispatcher;
@@ -19,6 +18,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (AgentProfile.IsSyntheticPilot)
+        {
+            Title = "WorkControl — синтетический тест";
+            DescriptionText.Text = "Тестовый режим: передаются только искусственные события. Реальная активность пользователя не измеряется.";
+        }
         _store.Initialize();
         _activityOptions = ActivityOptions.Load();
         _dispatcher = new AgentEventDispatcher(_httpClient, _store);
@@ -82,7 +86,7 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Сначала подключите компьютер одноразовым кодом.");
             AgentSettings.EnsureApiUrl(settings.ApiUrl);
 
-            var activity = UserActivityProbe.GetCurrent(_activityOptions);
+            var activity = AgentProfile.ReadActivity(_activityOptions);
             var activityEvent = new AgentControlEvent(
                 Guid.NewGuid(), settings.AgentId, "activity.status", DateTimeOffset.UtcNow,
                 JsonSerializer.Serialize(new { state = activity.State, idleSeconds = activity.IdleSeconds, longAbsence = activity.IsLongAbsence }));
@@ -96,6 +100,8 @@ public partial class MainWindow : Window
                 _ => "не определён"
             };
             StatusText.Text = $"API доступен. Активность: {activityLabel}; простой {activity.IdleSeconds} с. Последнее сообщение: {DateTime.Now:HH:mm:ss}.";
+            if (isManual)
+                MessageBox.Show("Контрольное событие отправлено на сервер.", "WorkControl", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception error)
         {

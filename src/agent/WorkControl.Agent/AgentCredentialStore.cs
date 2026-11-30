@@ -5,9 +5,7 @@ namespace WorkControl.Agent;
 
 public sealed class AgentCredentialStore
 {
-    private static string SecretPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "WorkControl", "agent-credential.bin");
+    private static string SecretPath => Path.Combine(AgentProfile.DataDirectory, "agent-credential.bin");
 
     public void Save(string secret)
     {

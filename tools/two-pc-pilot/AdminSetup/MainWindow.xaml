@@ -1,0 +1,13 @@
+<Window x:Class="WorkControl.PilotAdminSetup.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="WorkControl — администратор теста" Width="520" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+  <StackPanel Margin="24">
+    <TextBlock Text="Создание администратора тестового сервера" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBlock Margin="0,12,0,12" TextWrapping="Wrap" Text="Логин: admin@workcontrol.local. Задайте новый пароль для отдельной тестовой базы. Существующий локальный администратор не изменяется." />
+    <TextBlock TextWrapping="Wrap" Text="Пароль: не менее 12 символов, заглавные и строчные буквы, цифра и специальный знак." />
+    <TextBlock Margin="0,12,0,4" Text="Новый пароль" />
+    <PasswordBox x:Name="PasswordInput" />
+    <TextBlock Margin="0,12,0,4" Text="Повторите пароль" />
+    <PasswordBox x:Name="PasswordAgain" />
+    <Button x:Name="CreateButton" Margin="0,16,0,0" Width="230" MinHeight="34" HorizontalAlignment="Left" Click="Create_Click" Content="Создать администратора" />
+    <TextBlock x:Name="StatusText" Margin="0,12,0,0" TextWrapping="Wrap" />
+  </StackPanel>
+</Window>

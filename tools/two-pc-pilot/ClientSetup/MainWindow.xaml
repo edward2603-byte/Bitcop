@@ -1,0 +1,9 @@
+<Window x:Class="WorkControl.PilotClientSetup.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="WorkControl — подготовка клиента" Width="570" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+  <StackPanel Margin="24">
+    <TextBlock Text="Подготовка тестового клиента" FontSize="19" FontWeight="SemiBold" />
+    <TextBlock Margin="0,10,0,12" TextWrapping="Wrap" Text="Используются только тестовые данные. Потребуются ваше согласие на сертификат и локальное имя, а также подтверждение Windows." />
+    <Button x:Name="SetupButton" Width="220" MinHeight="34" HorizontalAlignment="Left" Content="Проверить и подготовить" Click="Setup_Click" />
+    <Button x:Name="RollbackButton" Width="220" MinHeight="34" Margin="0,10,0,0" HorizontalAlignment="Left" Content="Отменить настройки клиента" Click="Rollback_Click" />
+    <TextBlock x:Name="StatusText" Margin="0,16,0,0" TextWrapping="Wrap" Text="Для начала нажмите кнопку." />
+  </StackPanel>
+</Window>

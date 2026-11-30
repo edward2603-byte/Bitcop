@@ -4,10 +4,7 @@ namespace WorkControl.Agent;
 
 public sealed record AgentSettings(string ApiUrl, string AgentId, Guid? DeviceId = null, Guid? KeyId = null)
 {
-    private static string SettingsPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "WorkControl",
-        "agent-settings.json");
+    private static string SettingsPath => Path.Combine(AgentProfile.DataDirectory, "agent-settings.json");
 
     public static AgentSettings Load()
     {

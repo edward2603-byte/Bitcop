@@ -25,6 +25,33 @@ public sealed class AgentBehaviorTests
         Assert.Throws<InvalidOperationException>(() => AgentSettings.EnsureApiUrl("http://192.168.1.20:5080"));
 
     [Fact]
+    public async Task Synthetic_pilot_uses_separate_storage_and_synthetic_data()
+    {
+        var previous = Environment.GetEnvironmentVariable("WORKCONTROL_SYNTHETIC_PILOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("WORKCONTROL_SYNTHETIC_PILOT", "1");
+            Assert.True(AgentProfile.IsSyntheticPilot);
+            Assert.Equal("Pilot2PC", Path.GetFileName(AgentProfile.DataDirectory));
+            var activity = AgentProfile.ReadActivity(new ActivityOptions(60, 300));
+            Assert.Equal(new ActivitySnapshot("active", 0, false), activity);
+            string? requestBody = null;
+            using var client = new HttpClient(new StubHttpHandler(request =>
+            {
+                requestBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"deviceId\":\"00000000-0000-0000-0000-000000000001\",\"agentId\":\"test\",\"keyId\":\"00000000-0000-0000-0000-000000000002\",\"secret\":\"test\",\"status\":\"Pending\"}", System.Text.Encoding.UTF8, "application/json")
+                };
+            }));
+            var store = new LocalEventStore(Path.Combine(Path.GetTempPath(), $"unused-{Guid.NewGuid():N}.db"));
+            await new AgentEventDispatcher(client, store).EnrollAsync("https://workcontrol-pilot.test:27520", "test-code");
+            Assert.Contains("TEST-CLIENT", requestBody);
+        }
+        finally { Environment.SetEnvironmentVariable("WORKCONTROL_SYNTHETIC_PILOT", previous); }
+    }
+
+    [Fact]
     public async Task Two_hour_offline_queue_survives_restart_and_flushes_with_credential()
     {
         var databasePath = Path.Combine(Path.GetTempPath(), $"workcontrol-agent-{Guid.NewGuid():N}.db");
