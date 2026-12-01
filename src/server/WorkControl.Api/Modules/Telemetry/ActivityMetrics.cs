@@ -15,6 +15,8 @@ public static class ActivityMetrics
             .OrderByDescending(x => x.OccurredAtUtc)
             .FirstOrDefault();
         if (!TryReadPayload(latest?.PayloadJson, out var state, out var longAbsence)) return "Нет данных";
+        if (events.Any(x => x.OccurredAtUtc >= latest!.OccurredAtUtc && x.OccurredAtUtc <= now &&
+            x.EventType is "agent.stop" or "system.lock" or "system.suspend")) return "Нет данных";
 
         return state switch
         {
@@ -34,32 +36,19 @@ public static class ActivityMetrics
         if (now < startOfDay || maximumSignalGapSeconds <= 0) throw new ArgumentOutOfRangeException(nameof(now));
         // A sample is not proof of an interval. Same-state adjacent samples allow only a
         // labelled estimate; transitions, invalid samples and large gaps remain unknown.
-        var samples = events.Where(x => x.EventType == "activity.status" && x.OccurredAtUtc >= startOfDay && x.OccurredAtUtc <= now)
-            .GroupBy(x => x.OccurredAtUtc).OrderBy(g => g.Key)
-            .Select(g => new { Time = g.Key, States = g.Select(x => SampleState(x.PayloadJson)).Distinct().ToArray() })
-            .Select(x => new { x.Time, State = x.States.Length == 1 ? x.States[0] : null }).ToList();
-        var withinDay = samples;
-        long activeTicks = 0, idleTicks = 0;
-        for (var index = 0; index + 1 < samples.Count; index++)
-        {
-            var current = samples[index];
-            var next = samples[index + 1];
-            if (current.State is null || current.State != next.State ||
-                (next.Time - current.Time).TotalSeconds > maximumSignalGapSeconds) continue;
-            var intervalStart = current.Time < startOfDay ? startOfDay : current.Time;
-            if (next.Time <= intervalStart) continue;
-            var ticks = (next.Time - intervalStart).Ticks;
-            if (current.State.StartsWith("active|", StringComparison.Ordinal)) activeTicks += ticks;
-            else if (current.State.StartsWith("idle|", StringComparison.Ordinal)) idleTicks += ticks;
-        }
+        var all = events.ToList();
+        var samples = all.Where(x => x.EventType == "activity.status" && x.OccurredAtUtc >= startOfDay && x.OccurredAtUtc <= now).OrderBy(x => x.OccurredAtUtc).ToList();
+        var segments = ActivityTimeline.Build(all, startOfDay, now, maximumSignalGapSeconds).Segments;
+        var activeTicks = segments.Where(x => x.Kind == "active").Sum(x => (x.EndUtc - x.StartUtc).Ticks);
+        var idleTicks = segments.Where(x => x.Kind == "idle").Sum(x => (x.EndUtc - x.StartUtc).Ticks);
         var active = activeTicks / TimeSpan.TicksPerSecond;
         var idle = idleTicks / TimeSpan.TicksPerSecond;
         var period = (now - startOfDay).Ticks / TimeSpan.TicksPerSecond;
         return new ActivitySummary(active + idle, active, idle, period - active - idle,
-            withinDay.FirstOrDefault()?.Time, withinDay.LastOrDefault()?.Time);
+            samples.FirstOrDefault()?.OccurredAtUtc, samples.LastOrDefault()?.OccurredAtUtc);
     }
 
-    private static string? SampleState(string? payload)
+    internal static string? SampleState(string? payload)
     {
         if (!TryReadPayload(payload, out var state, out _) || state is not ("active" or "idle")) return null;
         using var document = JsonDocument.Parse(payload!);

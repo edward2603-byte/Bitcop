@@ -267,7 +267,8 @@ app.MapGet("/api/dashboard", async (Guid? groupId, ClaimsPrincipal principal, Us
         return new DashboardRow(device.Employee!.DisplayName, device.Employee.WorkGroup!.Name, device.ComputerName,
             device.LastSeenAtUtc, online ? "На связи" : "Нет связи",
             summary.ObservedSeconds, summary.ActiveSeconds, online ? ActivityMetrics.GetActivityState(device.Events, now, onlineSeconds) : "Нет данных",
-            summary.IdleSeconds, summary.UnknownSeconds, summary.FirstSignalUtc, summary.LastSignalUtc);
+            summary.IdleSeconds, summary.UnknownSeconds, summary.FirstSignalUtc, summary.LastSignalUtc,
+            ActivityTimeline.Build(device.Events, start, now, gapSeconds));
     });
     return Results.Ok(rows);
 }).RequireAuthorization();

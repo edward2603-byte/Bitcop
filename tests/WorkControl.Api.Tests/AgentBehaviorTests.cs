@@ -105,4 +105,24 @@ public sealed class AgentBehaviorTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(responseFactory(request));
     }
+
+    [Fact]
+    public async Task Lifecycle_markers_survive_offline_queue_and_restart()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"workcontrol-markers-{Guid.NewGuid():N}.db");
+        try
+        {
+            var store = new LocalEventStore(path); store.Initialize();
+            var marker = new AgentControlEvent(Guid.NewGuid(), "test", "system.suspend", DateTimeOffset.UtcNow, "{}");
+            var credential = new AgentCredential(Guid.NewGuid(), "secret");
+            var offline = new AgentEventDispatcher(new HttpClient(new StubHttpHandler(_ => throw new HttpRequestException("offline"))), store);
+            await Assert.ThrowsAsync<HttpRequestException>(() => offline.QueueAndSendAsync("http://localhost:5080", credential, marker));
+            var reopened = new LocalEventStore(path); reopened.Initialize();
+            Assert.Equal("system.suspend", Assert.Single(reopened.GetPending()).EventType);
+            var delivered = new AgentEventDispatcher(new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK))), reopened);
+            await delivered.FlushAsync("http://localhost:5080", credential);
+            Assert.Empty(reopened.GetPending());
+        }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
+    }
 }

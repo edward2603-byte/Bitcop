@@ -13,6 +13,14 @@ export type DashboardRow = {
   unknownSeconds: number;
   firstSignalUtc: string | null;
   lastSignalUtc: string | null;
+  timeline?: ActivityTimeline;
+};
+
+export type ActivityTimeline = {
+  startUtc: string;
+  endUtc: string;
+  segments: { startUtc: string; endUtc: string; kind: 'active' | 'idle' | 'unknown' }[];
+  markers: { timeUtc: string; kind: string }[];
 };
 
 export async function loadDashboard(): Promise<DashboardRow[]> {

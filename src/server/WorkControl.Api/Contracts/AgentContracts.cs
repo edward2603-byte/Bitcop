@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using WorkControl.Api.Modules.Telemetry;
 
 namespace WorkControl.Api.Contracts;
 
@@ -22,7 +23,8 @@ public sealed record DashboardRow(
     long IdleSeconds,
     long UnknownSeconds,
     DateTimeOffset? FirstSignalUtc,
-    DateTimeOffset? LastSignalUtc);
+    DateTimeOffset? LastSignalUtc,
+    TimelineResponse Timeline);
 
 public sealed record LoginRequest([property: Required, EmailAddress, MaxLength(256)] string Email, [property: Required, MaxLength(256)] string Password);
 public sealed record CurrentUserResponse(Guid Id, string Email, IReadOnlyList<string> Roles);

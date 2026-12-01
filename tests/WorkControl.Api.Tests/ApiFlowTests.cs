@@ -101,6 +101,8 @@ public sealed class ApiFlowTests : IAsyncLifetime
         }
         var rows = await _client.GetFromJsonAsync<List<DashboardRow>>("/api/dashboard");
         Assert.Equal("INTEGRATION-PC", Assert.Single(rows!).Computer);
+        Assert.NotNull(Assert.Single(rows!).Timeline);
+        Assert.All(Assert.Single(rows!).Timeline.Segments, segment => Assert.Equal("unknown", segment.Kind));
 
         using var rotateRequest = new HttpRequestMessage(HttpMethod.Post, "/api/agent/v1/credentials/rotate");
         rotateRequest.Headers.Authorization = new AuthenticationHeaderValue("WorkControl", $"{enrolled.KeyId}.{enrolled.Secret}");

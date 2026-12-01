@@ -79,4 +79,36 @@ public class ActivityMetricsTests
         var result = ActivityMetrics.GetActivitySummary([Signal(0, Idle), Signal(30, payload), Signal(60, invalid)], Start, Start.AddSeconds(90), 90);
         Assert.Equal(0, result.ObservedSeconds); Assert.Equal(90, result.UnknownSeconds);
     }
+
+    [Theory]
+    [InlineData("system.lock")] [InlineData("system.unlock")] [InlineData("system.suspend")]
+    [InlineData("system.resume")] [InlineData("agent.stop")] [InlineData("agent.start")]
+    [InlineData("delivery.unavailable")] [InlineData("delivery.restored")]
+    public void Lifecycle_event_breaks_interpolation_and_is_shown_as_marker(string kind)
+    {
+        var marker = Signal(15, "{}"); marker.EventType = kind;
+        var events = new[] { Signal(0, Active), marker, Signal(30, Active) };
+        var timeline = ActivityTimeline.Build(events, Start, Start.AddSeconds(60), 90);
+        var segment = Assert.Single(timeline.Segments);
+        Assert.Equal("unknown", segment.Kind);
+        Assert.Contains(timeline.Markers, x => x.Kind == kind && x.TimeUtc == Start.AddSeconds(15));
+        var summary = ActivityMetrics.GetActivitySummary(events, Start, Start.AddSeconds(60), 90);
+        Assert.Equal(60, summary.UnknownSeconds); Assert.Equal(0, summary.ActiveSeconds);
+    }
+
+    [Fact]
+    public void Lock_marker_makes_previous_activity_stale()
+    {
+        var marker = Signal(15, "{}"); marker.EventType = "system.lock";
+        Assert.Equal("Нет данных", ActivityMetrics.GetActivityState([Signal(0, Active), marker], Start.AddSeconds(20), 90));
+        Assert.Equal("Активен", ActivityMetrics.GetActivityState([Signal(0, Active), marker, Signal(30, Active)], Start.AddSeconds(40), 90));
+    }
+
+    [Fact]
+    public void Marker_at_same_timestamp_as_sample_is_not_assumed_ordered()
+    {
+        var marker = Signal(0, "{}"); marker.EventType = "system.lock";
+        var result = ActivityMetrics.GetActivitySummary([Signal(0, Active), marker, Signal(30, Active)], Start, Start.AddSeconds(30), 90);
+        Assert.Equal(0, result.ActiveSeconds); Assert.Equal(30, result.UnknownSeconds);
+    }
 }
