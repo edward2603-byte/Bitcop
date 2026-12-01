@@ -21,7 +21,7 @@ public static class ActivityMetrics
         return state switch
         {
             "active" => "Активен",
-            "idle" when longAbsence => "Длительное отсутствие",
+            "idle" when longAbsence => "Длительная неактивность",
             "idle" => "Неактивен",
             _ => "Нет данных"
         };

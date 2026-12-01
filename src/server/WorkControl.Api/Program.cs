@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+using System.Text.Json;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
@@ -264,14 +265,35 @@ app.MapGet("/api/dashboard", async (Guid? groupId, ClaimsPrincipal principal, Us
     {
         var summary = ActivityMetrics.GetActivitySummary(device.Events, start, now, gapSeconds);
         var online = device.LastSeenAtUtc > now.AddSeconds(-onlineSeconds);
+        var timeline = ActivityTimeline.Build(device.Events, start, now, gapSeconds);
+        var schedule = ScheduledWork.Calculate(timeline, DateOnly.FromDateTime(DateTime.Now), TimeZoneInfo.Local,
+            new TimeOnly(9, 0), new TimeOnly(13, 0), new TimeOnly(14, 0), new TimeOnly(18, 0), now);
         return new DashboardRow(device.Employee!.DisplayName, device.Employee.WorkGroup!.Name, device.ComputerName,
             device.LastSeenAtUtc, online ? "На связи" : "Нет связи",
             summary.ObservedSeconds, summary.ActiveSeconds, online ? ActivityMetrics.GetActivityState(device.Events, now, onlineSeconds) : "Нет данных",
             summary.IdleSeconds, summary.UnknownSeconds, summary.FirstSignalUtc, summary.LastSignalUtc,
-            ActivityTimeline.Build(device.Events, start, now, gapSeconds));
+            timeline, schedule);
     });
     return Results.Ok(rows);
 }).RequireAuthorization();
+
+app.MapGet("/api/admin/idle-explanations", async (WorkControlDbContext db, CancellationToken ct) =>
+{
+    var events = await db.AgentEvents.AsNoTracking().Where(e => e.EventType == "idle.explanation")
+        .Include(e => e.Device)!.ThenInclude(d => d!.Employee).ToListAsync(ct);
+    var result = new List<object>();
+    foreach (var item in events.OrderByDescending(e => e.OccurredAtUtc).Take(500))
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(item.PayloadJson ?? "null");
+            if (json.RootElement.ValueKind != JsonValueKind.Object || !json.RootElement.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.String) continue;
+            result.Add(new { item.EventId, item.OccurredAtUtc, employee = item.Device?.Employee?.DisplayName ?? "Не назначен", computer = item.Device?.ComputerName ?? "Неизвестен", text = text.GetString() });
+        }
+        catch (JsonException) { }
+    }
+    return Results.Ok(result);
+}).RequireAuthorization("Admin");
 
 app.MapPost("/api/admin/enrollments", async (HttpContext context, IAntiforgery antiforgery, AgentSecurityService service, CancellationToken ct) =>
 {

@@ -3,6 +3,8 @@ import { loadDashboard, type DashboardRow } from './api/dashboard';
 import { ApiError, approveDevice, createEnrollment, getCurrentUser, getEmployees, getPendingDevices, login, logout, revokeDevice, type CurrentUser, type EmployeeOption, type PendingDevice } from './api/auth';
 import './styles.css';
 import { ActivityTimeline } from './components/ActivityTimeline';
+import { IdleExplanations } from './components/IdleExplanations';
+import { ScheduleSummary } from './components/ScheduleSummary';
 
 const menu = [
   { label: 'Учёт времени', enabled: true }, { label: 'Продуктивность', enabled: false },
@@ -44,7 +46,8 @@ export default function App() {
   if (checking) return <main className="login-page">Проверка сеанса…</main>;
   if (!user) return <Login onSuccess={setUser} />;
   return <div className="app-shell"><aside><div className="brand"><span>●</span> WorkControl</div><nav aria-label="Разделы отчётов">{menu.map(item => <button className={item.enabled ? 'selected' : ''} disabled={!item.enabled} key={item.label}>{item.label}{!item.enabled && <small>не реализовано</small>}</button>)}</nav><section className="groups"><b>Доступ</b><span>{user.roles.join(', ')}</span></section></aside><main><header><div><p className="eyebrow">Отчёты / Учёт времени</p><h1>Учёт рабочего времени</h1></div><div className="user">{user.email} <button onClick={() => void logout().then(() => setUser(null))}>Выйти</button></div></header>
-    {user.roles.includes('ADMIN') && <AdminPanel />}
+    {user.roles.includes('ADMIN') && <><AdminPanel /><IdleExplanations /></>}
+    {state === 'api' && <ScheduleSummary rows={visibleRows} />}
     <section className="controls" aria-label="Фильтры отчёта"><button className="period" disabled>▣ Сегодня</button><button className={onlyOnline ? 'active-control' : ''} onClick={() => setOnlyOnline(v => !v)}>{onlyOnline ? 'Только на связи' : 'Все компьютеры'}</button><button disabled>Рабочее время — не реализовано</button><input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Поиск сотрудника" aria-label="Поиск сотрудника" /></section>
     {state === 'api' && <p className="source-api"><b>Источник: защищённый API.</b> Показаны данные, разрешённые текущей роли.</p>}{state === 'loading' && <p className="source-loading">Загрузка данных API…</p>}{state === 'error' && <p className="notice" role="alert"><b>Данные не загружены.</b> {error}</p>}
     <section className="summary"><div><span>Компьютеров</span><strong>{visibleRows.length}</strong></div><div><span>На связи</span><strong>{visibleRows.filter(row => row.status === 'На связи').length}</strong></div><div><span>Период</span><strong>Сегодня</strong></div></section>

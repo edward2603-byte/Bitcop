@@ -22,6 +22,15 @@ public sealed class TelemetryService(WorkControlDbContext db)
             try { using var _ = JsonDocument.Parse(request.PayloadJson); }
             catch (JsonException) { throw new ArgumentException("PayloadJson содержит некорректный JSON."); }
         }
+        if (request.EventType == "idle.explanation")
+        {
+            using var document = JsonDocument.Parse(request.PayloadJson ?? "null");
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("text", out var explanation) ||
+                explanation.ValueKind != JsonValueKind.String ||
+                string.IsNullOrWhiteSpace(explanation.GetString()) || explanation.GetString()!.Length > 1000)
+                throw new ArgumentException("Пояснение должно содержать от 1 до 1000 символов.");
+        }
 
         var duplicate = await db.AgentEvents.AnyAsync(x => x.EventId == request.EventId, ct);
         var receivedAt = DateTimeOffset.UtcNow;

@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
+using System.Windows.Controls;
 using Microsoft.Win32;
 
 namespace WorkControl.Agent;
@@ -14,12 +15,15 @@ public partial class MainWindow : Window
     private readonly ActivityOptions _activityOptions;
     private readonly AgentEventDispatcher _dispatcher;
     private readonly DispatcherTimer _heartbeatTimer;
+    private readonly DispatcherTimer _idleTimer;
     private readonly Guid _observationSessionId = Guid.NewGuid();
     private bool _isSending;
     private bool _monitoring;
     private volatile bool _locked;
     private bool _deliveryUnavailable;
     private bool _allowClose;
+    private bool _longIdleObserved;
+    private bool _questionOpen;
 
     public MainWindow()
     {
@@ -44,9 +48,11 @@ public partial class MainWindow : Window
 
         _heartbeatTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _heartbeatTimer.Tick += async (_, _) => await SendControlEventAsync(isManual: false);
+        _idleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _idleTimer.Tick += (_, _) => CheckLongIdle();
         Loaded += async (_, _) =>
         {
-            if (AgentProfile.IsRealPilot && MessageBox.Show("Разрешить передачу состояния активности, длительности простоя и событий блокировки и сна на тестовый сервер? Для остановки закройте окно. Содержимое ввода и экраны не собираются.", "WorkControl — реальный тест", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (AgentProfile.IsRealPilot && MessageBox.Show("Разрешить передачу состояния активности, длительности простоя и событий блокировки и сна на тестовый сервер? После длительной неактивности можно отправить объяснение администратору. Для остановки закройте окно. Содержимое ввода и экраны не собираются.", "WorkControl — реальный тест", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             {
                 Close();
                 return;
@@ -65,9 +71,10 @@ public partial class MainWindow : Window
             if (HasCredential()) { QueueMarker("agent.start"); await SendControlEventAsync(isManual: false); }
             else StatusText.Text = "Введите одноразовый код, созданный администратором. Секрет агента будет защищён Windows DPAPI.";
             _heartbeatTimer.Start();
+            _idleTimer.Start();
         };
         Closing += OnClosing;
-        Closed += (_, _) => { _heartbeatTimer.Stop(); _monitoring = false; SystemEvents.SessionSwitch -= OnSessionSwitch; SystemEvents.PowerModeChanged -= OnPowerModeChanged; };
+        Closed += (_, _) => { _heartbeatTimer.Stop(); _idleTimer.Stop(); _monitoring = false; SystemEvents.SessionSwitch -= OnSessionSwitch; SystemEvents.PowerModeChanged -= OnPowerModeChanged; };
     }
 
     private bool HasCredential()
@@ -104,6 +111,46 @@ public partial class MainWindow : Window
 
     private async void SendButton_Click(object sender, RoutedEventArgs e) => await SendControlEventAsync(isManual: true);
 
+    private void CheckLongIdle()
+    {
+        if (!_monitoring || AgentProfile.IsSyntheticPilot || _locked || _questionOpen || !HasCredential()) return;
+        var snapshot = AgentProfile.ReadActivity(_activityOptions);
+        if (snapshot.IdleSeconds > 300) _longIdleObserved = true;
+        if (!_longIdleObserved || snapshot.State != "active") return;
+        _longIdleObserved = false;
+        _questionOpen = true;
+        try { ShowExplanation(); }
+        finally { _questionOpen = false; }
+    }
+
+    private void ShowExplanation()
+    {
+        var dialog = new Window { Title = "WorkControl — пояснение неактивности", Owner = this, Width = 480, Height = 290, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var panel = new StackPanel { Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock { Text = "Более 5 минут не было активности. Где вы были, что делали? Ответ будет сохранён и доступен администратору.", TextWrapping = TextWrapping.Wrap });
+        var input = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 95, MaxLength = 1000, Margin = new Thickness(0, 10, 0, 10) };
+        panel.Children.Add(input);
+        var send = new Button { Content = "Сохранить ответ", MinHeight = 32, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
+        send.Click += (_, _) =>
+        {
+            var answer = input.Text.Trim();
+            if (answer.Length == 0) { MessageBox.Show(dialog, "Введите ответ или закройте окно.", "WorkControl"); return; }
+            try
+            {
+                var settings = AgentSettings.Load();
+                _store.Enqueue(new AgentControlEvent(Guid.NewGuid(), settings.AgentId, "idle.explanation", DateTimeOffset.UtcNow,
+                    JsonSerializer.Serialize(new { text = answer, sessionId = _observationSessionId })));
+                dialog.Close();
+                StatusText.Text = "Ответ сохранён локально и будет отправлен при следующей связи.";
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+            { MessageBox.Show(dialog, "Не удалось сохранить ответ. Повторите попытку.", "WorkControl"); }
+        };
+        panel.Children.Add(send);
+        dialog.Content = panel;
+        dialog.ShowDialog();
+    }
+
     private async Task SendControlEventAsync(bool isManual)
     {
         if (_isSending) { if (isManual) MessageBox.Show("Отправка уже выполняется. Дождитесь её завершения.", "WorkControl", MessageBoxButton.OK, MessageBoxImage.Information); return; }
@@ -130,7 +177,7 @@ public partial class MainWindow : Window
             var activityLabel = activity.State switch
             {
                 "active" => "активен",
-                "idle" when activity.IsLongAbsence => "длительное отсутствие",
+                "idle" when activity.IsLongAbsence => "длительная неактивность",
                 "idle" => "неактивен",
                 _ => "не определён"
             };

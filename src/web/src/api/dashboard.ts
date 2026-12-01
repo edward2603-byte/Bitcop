@@ -14,6 +14,7 @@ export type DashboardRow = {
   firstSignalUtc: string | null;
   lastSignalUtc: string | null;
   timeline?: ActivityTimeline;
+  schedule?: { activeSeconds: number; idleSeconds: number; unknownSeconds: number; elapsedScheduledSeconds: number };
 };
 
 export type ActivityTimeline = {

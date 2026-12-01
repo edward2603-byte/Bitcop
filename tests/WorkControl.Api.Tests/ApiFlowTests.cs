@@ -103,6 +103,13 @@ public sealed class ApiFlowTests : IAsyncLifetime
         Assert.Equal("INTEGRATION-PC", Assert.Single(rows!).Computer);
         Assert.NotNull(Assert.Single(rows!).Timeline);
         Assert.All(Assert.Single(rows!).Timeline.Segments, segment => Assert.Equal("unknown", segment.Kind));
+        var explanation = new AgentEventRequest(Guid.NewGuid(), "idle.explanation", DateTimeOffset.UtcNow, "{\"text\":\"Тестовый ответ\"}");
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAgentEventAsync(enrolled, explanation with { EventId = Guid.NewGuid(), PayloadJson = "{\"text\":\"\"}" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAgentEventAsync(enrolled, explanation with { EventId = Guid.NewGuid(), PayloadJson = "{\"text\":\"" + new string('x', 1001) + "\"}" })).StatusCode);
+        (await SendAgentEventAsync(enrolled, explanation)).EnsureSuccessStatusCode();
+        (await SendAgentEventAsync(enrolled, explanation)).EnsureSuccessStatusCode();
+        var explanations = await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/admin/idle-explanations");
+        Assert.Equal("Тестовый ответ", Assert.Single(explanations!).GetProperty("text").GetString());
 
         using var rotateRequest = new HttpRequestMessage(HttpMethod.Post, "/api/agent/v1/credentials/rotate");
         rotateRequest.Headers.Authorization = new AuthenticationHeaderValue("WorkControl", $"{enrolled.KeyId}.{enrolled.Secret}");
@@ -119,6 +126,7 @@ public sealed class ApiFlowTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.NoContent, (await PostCsrfAsync("/api/auth/logout")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/dashboard")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/admin/idle-explanations")).StatusCode);
     }
 
     [Fact]
@@ -160,6 +168,7 @@ public sealed class ApiFlowTests : IAsyncLifetime
             await db.SaveChangesAsync(); allowedGroupId = allowed.Id; deniedGroupId = denied.Id;
         }
         await LoginAsync("manager@test.local", Password);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client!.GetAsync("/api/admin/idle-explanations")).StatusCode);
         var rows = await _client!.GetFromJsonAsync<List<DashboardRow>>("/api/dashboard");
         Assert.Contains(rows!, x => x.Computer == "ALLOWED-PC"); Assert.DoesNotContain(rows!, x => x.Computer == "DENIED-PC");
         Assert.Equal(HttpStatusCode.Forbidden, (await _client!.GetAsync($"/api/dashboard?groupId={deniedGroupId}")).StatusCode);
