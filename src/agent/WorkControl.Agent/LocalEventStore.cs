@@ -1,6 +1,11 @@
 using Microsoft.Data.Sqlite;
+using System.Text.Json;
 
 namespace WorkControl.Agent;
+
+public sealed record IdlePeriod(Guid IdlePeriodId, Guid SessionId, string AgentId, string TestMode,
+    DateTimeOffset? StartUtc, DateTimeOffset? EndUtc, bool Approximate, DateTimeOffset? ShownAtUtc,
+    DateTimeOffset? AnsweredAtUtc, string Status, string? Text);
 
 public sealed class LocalEventStore(string databasePath)
 {
@@ -12,8 +17,46 @@ public sealed class LocalEventStore(string databasePath)
         using var connection = new SqliteConnection(ConnectionString);
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "CREATE TABLE IF NOT EXISTS PendingEvents (EventId TEXT PRIMARY KEY, AgentId TEXT NOT NULL, EventType TEXT NOT NULL, OccurredAtUtc TEXT NOT NULL, PayloadJson TEXT NOT NULL);";
+        command.CommandText = "CREATE TABLE IF NOT EXISTS PendingEvents (EventId TEXT PRIMARY KEY, AgentId TEXT NOT NULL, EventType TEXT NOT NULL, OccurredAtUtc TEXT NOT NULL, PayloadJson TEXT NOT NULL); CREATE TABLE IF NOT EXISTS IdlePeriods (Id TEXT PRIMARY KEY, Status TEXT NOT NULL, PayloadJson TEXT NOT NULL);";
         command.ExecuteNonQuery();
+    }
+
+    public void SaveIdlePeriod(IdlePeriod period, DateTimeOffset occurredAt)
+    {
+        using var connection = new SqliteConnection(ConnectionString);
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        var json = JsonSerializer.Serialize(period, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        using (var state = connection.CreateCommand())
+        {
+            state.Transaction = transaction;
+            state.CommandText = "INSERT INTO IdlePeriods (Id, Status, PayloadJson) VALUES ($id, $status, $payload) ON CONFLICT(Id) DO UPDATE SET Status=excluded.Status, PayloadJson=excluded.PayloadJson;";
+            state.Parameters.AddWithValue("$id", period.IdlePeriodId.ToString());
+            state.Parameters.AddWithValue("$status", period.Status);
+            state.Parameters.AddWithValue("$payload", json);
+            state.ExecuteNonQuery();
+        }
+        using (var outgoing = connection.CreateCommand())
+        {
+            outgoing.Transaction = transaction;
+            outgoing.CommandText = "INSERT INTO PendingEvents VALUES ($id, $agent, 'idle.period', $occurred, $payload);";
+            outgoing.Parameters.AddWithValue("$id", Guid.NewGuid().ToString());
+            outgoing.Parameters.AddWithValue("$agent", period.AgentId);
+            outgoing.Parameters.AddWithValue("$occurred", occurredAt.ToString("O"));
+            outgoing.Parameters.AddWithValue("$payload", json);
+            outgoing.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
+    public IdlePeriod? GetPendingIdlePeriod()
+    {
+        using var connection = new SqliteConnection(ConnectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT PayloadJson FROM IdlePeriods WHERE Status='pending' ORDER BY rowid LIMIT 1;";
+        var value = command.ExecuteScalar() as string;
+        return value is null ? null : JsonSerializer.Deserialize<IdlePeriod>(value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
     }
 
     public void Enqueue(AgentControlEvent item)

@@ -26,3 +26,8 @@ public sealed record ActivityOptions(long IdleThresholdSeconds, long LongAbsence
         throw new InvalidOperationException($"{variableName} должен содержать целое число больше нуля.");
     }
 }
+
+public static class IdleQuestionPolicy
+{
+    public static bool ThresholdExceeded(long idleSeconds, ActivityOptions options) => idleSeconds > options.LongAbsenceThresholdSeconds;
+}

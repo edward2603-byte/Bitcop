@@ -54,5 +54,6 @@ table { border-collapse: collapse; width: 100%; min-width: 1030px; font-size: 14
 .timeline-idle { background: #e4b653; }
 .timeline-unknown { background: #c9cfd7; }
 .timeline-bar .timeline-marker { position: absolute; top: 0; bottom: 0; width: 2px; background: #26384c; }
+.timeline-bar .timeline-reference { position: absolute; top: 0; bottom: 0; width: 1px; background: #005ac1; }
 .timeline-detail ul { max-height: 180px; overflow-y: auto; padding-left: 18px; }
 .table-card { overflow-x: auto; }

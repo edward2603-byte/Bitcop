@@ -15,6 +15,59 @@ public class ActivityMetricsTests
     private const string Active = "{\"state\":\"active\"}";
     private const string Idle = "{\"state\":\"idle\"}";
 
+    [Theory]
+    [InlineData(13 * 3600)] [InlineData(18 * 3600 + 30 * 60)]
+    public void Activity_is_not_filtered_by_lunch_or_evening(int second)
+    {
+        var result = ActivityMetrics.GetActivitySummary([Signal(second, Active), Signal(second + 30, Active)], Start, Start.AddDays(1), 90);
+        Assert.Equal(30, result.ActiveSeconds);
+        Assert.Equal(86400, result.ActiveSeconds + result.IdleSeconds + result.UnknownSeconds);
+    }
+
+    [Fact]
+    public void Activity_on_weekend_is_not_filtered()
+    {
+        var sunday = DateTimeOffset.Parse("2026-12-06T00:00:00Z");
+        var first = Signal(0, Active); first.OccurredAtUtc = sunday.AddHours(10);
+        var second = Signal(0, Active); second.OccurredAtUtc = sunday.AddHours(10).AddSeconds(30);
+        Assert.Equal(30, ActivityMetrics.GetActivitySummary([first, second], sunday, sunday.AddDays(1), 90).ActiveSeconds);
+    }
+
+    [Theory]
+    [InlineData("system.lock", "system.unlock", 720)]
+    [InlineData("system.suspend", "system.resume", 7200)]
+    public void Paired_observed_boundaries_are_inactive(string begin, string finish, int seconds)
+    {
+        var id = Guid.NewGuid(); var payload = $"{{\"sessionId\":\"{id:D}\",\"testMode\":\"real\"}}";
+        var a = Signal(0, payload); a.EventType = begin;
+        var b = Signal(seconds, payload); b.EventType = finish;
+        var result = ActivityMetrics.GetActivitySummary([a, b], Start, Start.AddSeconds(seconds), 90);
+        Assert.Equal(seconds, result.IdleSeconds); Assert.Equal(0, result.UnknownSeconds);
+    }
+
+    [Fact]
+    public void Confirmed_sleep_across_lunch_counts_two_hours_as_inactivity()
+    {
+        var id = Guid.NewGuid(); var payload = $"{{\"sessionId\":\"{id:D}\",\"testMode\":\"real\"}}";
+        var begin = Signal(13 * 3600 + 15 * 60, payload); begin.EventType = "system.suspend";
+        var end = Signal(15 * 3600 + 15 * 60, payload); end.EventType = "system.resume";
+        var result = ActivityMetrics.GetActivitySummary([begin, end], Start, Start.AddDays(1), 90);
+        Assert.Equal(7200, result.IdleSeconds); Assert.Equal(86400, result.IdleSeconds + result.ActiveSeconds + result.UnknownSeconds);
+    }
+
+    [Fact]
+    public void Unpaired_or_contradictory_boundaries_remain_unknown()
+    {
+        var id = Guid.NewGuid(); var payload = $"{{\"sessionId\":\"{id:D}\",\"testMode\":\"real\"}}";
+        var a = Signal(0, payload); a.EventType = "system.suspend";
+        var b = Signal(7200, payload); b.EventType = "system.resume";
+        Assert.Equal(7200, ActivityMetrics.GetActivitySummary([a], Start, Start.AddSeconds(7200), 90).UnknownSeconds);
+        var contradictory = Signal(3600, $"{{\"state\":\"active\",\"sessionId\":\"{id:D}\",\"testMode\":\"real\"}}");
+        Assert.Equal(7200, ActivityMetrics.GetActivitySummary([a, contradictory, b], Start, Start.AddSeconds(7200), 90).UnknownSeconds);
+        b.PayloadJson = $"{{\"sessionId\":\"{Guid.NewGuid():D}\",\"testMode\":\"real\"}}";
+        Assert.Equal(7200, ActivityMetrics.GetActivitySummary([a, b], Start, Start.AddSeconds(7200), 90).UnknownSeconds);
+    }
+
     [Fact]
     public void Empty_and_single_signal_never_infer_time()
     {
@@ -72,6 +125,17 @@ public class ActivityMetricsTests
     }
 
     [Fact]
+    public void Eleven_second_gap_between_sessions_is_not_activity()
+    {
+        string Payload(Guid id) => $"{{\"state\":\"active\",\"testMode\":\"real\",\"sessionId\":\"{id:D}\"}}";
+        var first = Guid.NewGuid(); var second = Guid.NewGuid();
+        var timeline = ActivityTimeline.Build([Signal(0, Payload(first)), Signal(30, Payload(first)), Signal(41, Payload(second)), Signal(71, Payload(second))], Start, Start.AddSeconds(71), 90);
+        Assert.Contains(timeline.Segments, s => s.Kind == "unknown" && s.StartUtc == Start.AddSeconds(30) && s.EndUtc == Start.AddSeconds(41));
+        var summary = ActivityMetrics.GetActivitySummary([Signal(0, Payload(first)), Signal(30, Payload(first)), Signal(41, Payload(second)), Signal(71, Payload(second))], Start, Start.AddSeconds(71), 90);
+        Assert.Equal(60, summary.ActiveSeconds); Assert.Equal(11, summary.UnknownSeconds);
+    }
+
+    [Fact]
     public void Missing_or_invalid_session_does_not_join_new_session()
     {
         var payload = $"{{\"state\":\"idle\",\"sessionId\":\"{Guid.NewGuid():D}\"}}";
@@ -83,7 +147,6 @@ public class ActivityMetricsTests
     [Theory]
     [InlineData("system.lock")] [InlineData("system.unlock")] [InlineData("system.suspend")]
     [InlineData("system.resume")] [InlineData("agent.stop")] [InlineData("agent.start")]
-    [InlineData("delivery.unavailable")] [InlineData("delivery.restored")]
     public void Lifecycle_event_breaks_interpolation_and_is_shown_as_marker(string kind)
     {
         var marker = Signal(15, "{}"); marker.EventType = kind;
@@ -94,6 +157,16 @@ public class ActivityMetricsTests
         Assert.Contains(timeline.Markers, x => x.Kind == kind && x.TimeUtc == Start.AddSeconds(15));
         var summary = ActivityMetrics.GetActivitySummary(events, Start, Start.AddSeconds(60), 90);
         Assert.Equal(60, summary.UnknownSeconds); Assert.Equal(0, summary.ActiveSeconds);
+    }
+
+    [Theory]
+    [InlineData("delivery.unavailable")] [InlineData("delivery.restored")]
+    public void Delivery_markers_do_not_interrupt_observations(string kind)
+    {
+        var marker = Signal(15, "{}"); marker.EventType = kind;
+        var result = ActivityMetrics.GetActivitySummary([Signal(0, Active), marker, Signal(30, Active)], Start, Start.AddSeconds(60), 90);
+        Assert.Equal(30, result.ActiveSeconds);
+        Assert.Equal(30, result.UnknownSeconds);
     }
 
     [Fact]

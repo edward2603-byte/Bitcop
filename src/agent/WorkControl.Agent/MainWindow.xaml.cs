@@ -17,13 +17,16 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _heartbeatTimer;
     private readonly DispatcherTimer _idleTimer;
     private readonly Guid _observationSessionId = Guid.NewGuid();
+    private readonly DateTimeOffset _sessionStartedUtc = DateTimeOffset.UtcNow;
     private bool _isSending;
     private bool _monitoring;
     private volatile bool _locked;
     private bool _deliveryUnavailable;
     private bool _allowClose;
-    private bool _longIdleObserved;
+    private IdlePeriod? _idlePeriod;
     private bool _questionOpen;
+    private DateTimeOffset? _lockStartedUtc;
+    private DateTimeOffset? _suspendStartedUtc;
 
     public MainWindow()
     {
@@ -39,6 +42,7 @@ public partial class MainWindow : Window
             DescriptionText.Text = "РЕАЛЬНЫЙ ТЕСТ: передаются состояние активности, простой и события блокировки и сна Windows. Сбор экранов, сайтов, нажатий клавиш и содержимого ввода отсутствует. Закройте окно для остановки.";
         }
         _store.Initialize();
+        _idlePeriod = _store.GetPendingIdlePeriod();
         _deliveryUnavailable = _store.GetPending().LastOrDefault(x => x.EventType is "delivery.unavailable" or "delivery.restored")?.EventType == "delivery.unavailable";
         _activityOptions = ActivityOptions.Load();
         _dispatcher = new AgentEventDispatcher(_httpClient, _store);
@@ -115,19 +119,32 @@ public partial class MainWindow : Window
     {
         if (!_monitoring || AgentProfile.IsSyntheticPilot || _locked || _questionOpen || !HasCredential()) return;
         var snapshot = AgentProfile.ReadActivity(_activityOptions);
-        if (snapshot.IdleSeconds > 300) _longIdleObserved = true;
-        if (!_longIdleObserved || snapshot.State != "active") return;
-        _longIdleObserved = false;
+        if (IdleQuestionPolicy.ThresholdExceeded(snapshot.IdleSeconds, _activityOptions) && _idlePeriod is null)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var estimatedStart = now.AddSeconds(-snapshot.IdleSeconds);
+            var settings = AgentSettings.Load();
+            var candidate = new IdlePeriod(Guid.NewGuid(), _observationSessionId, settings.AgentId,
+                AgentProfile.IsRealPilot ? "real" : "local", estimatedStart >= _sessionStartedUtc ? estimatedStart : null,
+                null, true, null, null, "pending", null);
+            try { _store.SaveIdlePeriod(candidate, now); _idlePeriod = candidate; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { StatusText.Text = "Не удалось сохранить период неактивности."; }
+        }
+        if (_idlePeriod is null || snapshot.State != "active") return;
         _questionOpen = true;
-        try { ShowExplanation(); }
+        try { ShowExplanation(_idlePeriod); }
         finally { _questionOpen = false; }
     }
 
-    private void ShowExplanation()
+    private void ShowExplanation(IdlePeriod period)
     {
+        var now = DateTimeOffset.UtcNow;
+        var shown = period with { EndUtc = period.EndUtc ?? (period.SessionId == _observationSessionId ? now : null), ShownAtUtc = now };
+        try { _store.SaveIdlePeriod(shown, now); _idlePeriod = shown; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { StatusText.Text = "Не удалось сохранить вопрос о неактивности."; return; }
         var dialog = new Window { Title = "WorkControl — пояснение неактивности", Owner = this, Width = 480, Height = 290, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(new TextBlock { Text = "Более 5 минут не было активности. Где вы были, что делали? Ответ будет сохранён и доступен администратору.", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "Чем вы занимались во время отсутствия активности за компьютером? Ответ добровольный, он будет сохранён и доступен администратору.", TextWrapping = TextWrapping.Wrap });
         var input = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 95, MaxLength = 1000, Margin = new Thickness(0, 10, 0, 10) };
         panel.Children.Add(input);
         var send = new Button { Content = "Сохранить ответ", MinHeight = 32, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
@@ -137,9 +154,10 @@ public partial class MainWindow : Window
             if (answer.Length == 0) { MessageBox.Show(dialog, "Введите ответ или закройте окно.", "WorkControl"); return; }
             try
             {
-                var settings = AgentSettings.Load();
-                _store.Enqueue(new AgentControlEvent(Guid.NewGuid(), settings.AgentId, "idle.explanation", DateTimeOffset.UtcNow,
-                    JsonSerializer.Serialize(new { text = answer, sessionId = _observationSessionId })));
+                var answeredAt = DateTimeOffset.UtcNow;
+                var answered = shown with { Status = "answered", Text = answer, AnsweredAtUtc = answeredAt };
+                _store.SaveIdlePeriod(answered, answeredAt);
+                _idlePeriod = null;
                 dialog.Close();
                 StatusText.Text = "Ответ сохранён локально и будет отправлен при следующей связи.";
             }
@@ -149,6 +167,11 @@ public partial class MainWindow : Window
         panel.Children.Add(send);
         dialog.Content = panel;
         dialog.ShowDialog();
+        if (_idlePeriod is not null)
+        {
+            try { var dismissed = shown with { Status = "dismissed" }; _store.SaveIdlePeriod(dismissed, DateTimeOffset.UtcNow); _idlePeriod = null; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { StatusText.Text = "Не удалось сохранить факт закрытия вопроса; он будет показан снова."; }
+        }
     }
 
     private async Task SendControlEventAsync(bool isManual)
@@ -222,14 +245,43 @@ public partial class MainWindow : Window
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
-        if (e.Reason == SessionSwitchReason.SessionLock) { _locked = true; QueueMarker("system.lock"); }
-        else if (e.Reason == SessionSwitchReason.SessionUnlock) { _locked = false; QueueMarker("system.unlock"); }
+        if (e.Reason == SessionSwitchReason.SessionLock)
+        {
+            var at = DateTimeOffset.UtcNow; _locked = true; QueueMarker("system.lock");
+            Dispatcher.BeginInvoke(() => _lockStartedUtc = at);
+        }
+        else if (e.Reason == SessionSwitchReason.SessionUnlock)
+        {
+            var at = DateTimeOffset.UtcNow; _locked = false; QueueMarker("system.unlock");
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_lockStartedUtc is { } start) RecordKnownInactive(start, at);
+                _lockStartedUtc = null;
+            });
+        }
     }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode == PowerModes.Suspend) QueueMarker("system.suspend");
-        else if (e.Mode == PowerModes.Resume) QueueMarker("system.resume");
+        if (e.Mode == PowerModes.Suspend)
+        {
+            var at = DateTimeOffset.UtcNow; QueueMarker("system.suspend");
+            Dispatcher.BeginInvoke(() => _suspendStartedUtc = at);
+        }
+        else if (e.Mode == PowerModes.Resume)
+        {
+            var at = DateTimeOffset.UtcNow; QueueMarker("system.resume");
+            Dispatcher.BeginInvoke(() => { if (_suspendStartedUtc is { } start) RecordKnownInactive(start, at); _suspendStartedUtc = null; });
+        }
+    }
+
+    private void RecordKnownInactive(DateTimeOffset start, DateTimeOffset end)
+    {
+        if (end <= start || (end - start).TotalSeconds <= _activityOptions.LongAbsenceThresholdSeconds || _idlePeriod is not null || !HasCredential()) return;
+        var settings = AgentSettings.Load();
+        var period = new IdlePeriod(Guid.NewGuid(), _observationSessionId, settings.AgentId, AgentProfile.IsRealPilot ? "real" : "local", start, end, false, null, null, "pending", null);
+        try { _store.SaveIdlePeriod(period, end); _idlePeriod = period; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { StatusText.Text = "Не удалось сохранить период неактивности."; }
     }
 
     private void QueueMarker(string eventType)

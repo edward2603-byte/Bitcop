@@ -4,10 +4,9 @@ import { ApiError, approveDevice, createEnrollment, getCurrentUser, getEmployees
 import './styles.css';
 import { ActivityTimeline } from './components/ActivityTimeline';
 import { IdleExplanations } from './components/IdleExplanations';
-import { ScheduleSummary } from './components/ScheduleSummary';
 
 const menu = [
-  { label: 'Учёт времени', enabled: true }, { label: 'Продуктивность', enabled: false },
+  { label: 'Компьютерная активность', enabled: true },
   { label: 'Программы', enabled: false }, { label: 'Структура дня', enabled: false },
   { label: 'Хронометраж дня', enabled: false }
 ];
@@ -38,18 +37,18 @@ function AdminPanel() {
 
 export default function App() {
   const [user, setUser] = useState<CurrentUser | null>(null); const [checking, setChecking] = useState(true); const [rows, setRows] = useState<DashboardRow[]>([]);
-  const [state, setState] = useState<'loading' | 'api' | 'error'>('loading'); const [error, setError] = useState(''); const [filter, setFilter] = useState(''); const [onlyOnline, setOnlyOnline] = useState(false); const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+  const [state, setState] = useState<'loading' | 'api' | 'error'>('loading'); const [error, setError] = useState(''); const [filter, setFilter] = useState(''); const [onlyOnline, setOnlyOnline] = useState(false); const [lastRefresh, setLastRefresh] = useState<Date | null>(null); const [date, setDate] = useState('');
   useEffect(() => { void getCurrentUser().then(setUser).catch(() => setUser(null)).finally(() => setChecking(false)); }, []);
-  const refresh = async () => { setState('loading'); try { setRows(await loadDashboard()); setState('api'); setLastRefresh(new Date()); } catch (e) { setRows([]); setError(e instanceof Error ? e.message : 'Ошибка API'); setState('error'); if (e instanceof ApiError && e.status === 401) setUser(null); } };
-  useEffect(() => { if (!user) return; void refresh(); const timer = window.setInterval(() => void refresh(), 10_000); return () => window.clearInterval(timer); }, [user]);
+  const refresh = async () => { setState('loading'); try { setRows(await loadDashboard(date)); setState('api'); setLastRefresh(new Date()); } catch (e) { setRows([]); setError(e instanceof Error ? e.message : 'Ошибка API'); setState('error'); if (e instanceof ApiError && e.status === 401) setUser(null); } };
+  useEffect(() => { if (!user) return; void refresh(); const timer = window.setInterval(() => void refresh(), 10_000); return () => window.clearInterval(timer); }, [user, date]);
   const visibleRows = useMemo(() => rows.filter(row => `${row.employee} ${row.group} ${row.computer}`.toLowerCase().includes(filter.toLowerCase()) && (!onlyOnline || row.status === 'На связи')), [rows, filter, onlyOnline]);
   if (checking) return <main className="login-page">Проверка сеанса…</main>;
   if (!user) return <Login onSuccess={setUser} />;
   return <div className="app-shell"><aside><div className="brand"><span>●</span> WorkControl</div><nav aria-label="Разделы отчётов">{menu.map(item => <button className={item.enabled ? 'selected' : ''} disabled={!item.enabled} key={item.label}>{item.label}{!item.enabled && <small>не реализовано</small>}</button>)}</nav><section className="groups"><b>Доступ</b><span>{user.roles.join(', ')}</span></section></aside><main><header><div><p className="eyebrow">Отчёты / Учёт времени</p><h1>Учёт рабочего времени</h1></div><div className="user">{user.email} <button onClick={() => void logout().then(() => setUser(null))}>Выйти</button></div></header>
     {user.roles.includes('ADMIN') && <><AdminPanel /><IdleExplanations /></>}
-    {state === 'api' && <ScheduleSummary rows={visibleRows} />}
-    <section className="controls" aria-label="Фильтры отчёта"><button className="period" disabled>▣ Сегодня</button><button className={onlyOnline ? 'active-control' : ''} onClick={() => setOnlyOnline(v => !v)}>{onlyOnline ? 'Только на связи' : 'Все компьютеры'}</button><button disabled>Рабочее время — не реализовано</button><input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Поиск сотрудника" aria-label="Поиск сотрудника" /></section>
+    <label>Дата истории (часовой пояс сервера): <input type="date" value={date} onChange={event => setDate(event.target.value)} /></label><button onClick={() => setDate('')}>Сегодня</button>
+    <section className="controls" aria-label="Фильтры отчёта"><button className={onlyOnline ? 'active-control' : ''} onClick={() => setOnlyOnline(v => !v)}>{onlyOnline ? 'Только на связи' : 'Все компьютеры'}</button><input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Поиск сотрудника" aria-label="Поиск сотрудника" /></section>
     {state === 'api' && <p className="source-api"><b>Источник: защищённый API.</b> Показаны данные, разрешённые текущей роли.</p>}{state === 'loading' && <p className="source-loading">Загрузка данных API…</p>}{state === 'error' && <p className="notice" role="alert"><b>Данные не загружены.</b> {error}</p>}
-    <section className="summary"><div><span>Компьютеров</span><strong>{visibleRows.length}</strong></div><div><span>На связи</span><strong>{visibleRows.filter(row => row.status === 'На связи').length}</strong></div><div><span>Период</span><strong>Сегодня</strong></div></section>
+    <section className="summary"><div><span>Компьютеров</span><strong>{visibleRows.length}</strong></div><div><span>На связи сейчас</span><strong>{visibleRows.filter(row => row.status === 'На связи').length}</strong></div><div><span>Период</span><strong>{date || 'Сегодня'}</strong></div></section>
     <section className="table-card"><div className="table-heading"><div><h2>Техническая сводка активности</h2>{lastRefresh && <p className="updated">Обновлено: {lastRefresh.toLocaleTimeString('ru-RU')}</p>}</div><button onClick={() => void refresh()}>Обновить</button></div><table><thead><tr><th>Сотрудник</th><th>Группа</th><th>Компьютер</th><th>Первый сигнал</th><th>Последний сигнал</th><th>Активность: оценка</th><th>Простой: оценка</th><th>Неизвестно с начала дня</th><th>Последняя связь</th><th>Активность</th><th>Статус</th><th>Хронология</th></tr></thead><tbody>{visibleRows.map((row, index) => <tr key={`${row.computer}-${index}`}><td><b>{row.employee}</b></td><td>{row.group}</td><td>{row.computer}</td><td>{formatLastSeen(row.firstSignalUtc)}</td><td>{formatLastSeen(row.lastSignalUtc)}</td><td>{formatDuration(row.activeSeconds)}</td><td>{formatDuration(row.idleSeconds)}</td><td>{formatDuration(row.unknownSeconds)}</td><td>{formatLastSeen(row.lastSeenAtUtc)}</td><td><span className={`activity ${row.activityState === 'Активен' ? 'active' : ''}`}>{row.activityState}</span></td><td><span className={`status ${row.status === 'На связи' ? 'online' : ''}`}>{row.status}</span></td><td><details><summary>Показать</summary><ActivityTimeline timeline={row.timeline} /></details></td></tr>)}</tbody></table>{visibleRows.length === 0 && state === 'api' && <p className="empty">Доступных данных пока нет.</p>}</section><p className="footnote">Оценки основаны на парных сигналах и могут отличаться от фактического времени. Неизвестное включает время до первого и после последнего сигнала. Это не табель и не оценка сотрудника.</p></main></div>;
 }

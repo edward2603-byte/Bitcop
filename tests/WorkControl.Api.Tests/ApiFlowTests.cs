@@ -89,6 +89,7 @@ public sealed class ApiFlowTests : IAsyncLifetime
         Assert.True((await duplicate.Content.ReadFromJsonAsync<AgentEventResponse>())!.Duplicate);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAgentEventAsync(enrolled, activityEvent with { EventId = Guid.NewGuid(), PayloadJson = "not-json" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAgentEventAsync(enrolled, activityEvent with { EventId = Guid.NewGuid(), OccurredAtUtc = DateTimeOffset.UtcNow.AddHours(1) })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAgentEventAsync(enrolled, activityEvent with { EventId = Guid.NewGuid(), OccurredAtUtc = DateTimeOffset.UtcNow.AddDays(-8) })).StatusCode);
         var oversizedUtf8Payload = $"\"{new string('я', 33_000)}\"";
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAgentEventAsync(enrolled,
             activityEvent with { EventId = Guid.NewGuid(), PayloadJson = oversizedUtf8Payload })).StatusCode);
@@ -103,6 +104,11 @@ public sealed class ApiFlowTests : IAsyncLifetime
         Assert.Equal("INTEGRATION-PC", Assert.Single(rows!).Computer);
         Assert.NotNull(Assert.Single(rows!).Timeline);
         Assert.All(Assert.Single(rows!).Timeline.Segments, segment => Assert.Equal("unknown", segment.Kind));
+        var historicalDate = DateOnly.FromDateTime(DateTime.Now.AddDays(-1));
+        var history = await _client.GetFromJsonAsync<List<DashboardRow>>($"/api/dashboard?date={historicalDate:yyyy-MM-dd}");
+        Assert.NotNull(Assert.Single(history!).Timeline);
+        var futureDate = DateOnly.FromDateTime(DateTime.Now.AddDays(1));
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync($"/api/dashboard?date={futureDate:yyyy-MM-dd}")).StatusCode);
         var explanation = new AgentEventRequest(Guid.NewGuid(), "idle.explanation", DateTimeOffset.UtcNow, "{\"text\":\"Тестовый ответ\"}");
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAgentEventAsync(enrolled, explanation with { EventId = Guid.NewGuid(), PayloadJson = "{\"text\":\"\"}" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAgentEventAsync(enrolled, explanation with { EventId = Guid.NewGuid(), PayloadJson = "{\"text\":\"" + new string('x', 1001) + "\"}" })).StatusCode);
@@ -110,6 +116,15 @@ public sealed class ApiFlowTests : IAsyncLifetime
         (await SendAgentEventAsync(enrolled, explanation)).EnsureSuccessStatusCode();
         var explanations = await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/admin/idle-explanations");
         Assert.Equal("Тестовый ответ", Assert.Single(explanations!).GetProperty("text").GetString());
+        var periodId = Guid.NewGuid();
+        var pendingPeriod = new AgentEventRequest(Guid.NewGuid(), "idle.period", DateTimeOffset.UtcNow, $"{{\"idlePeriodId\":\"{periodId}\",\"status\":\"pending\",\"text\":null}}");
+        (await SendAgentEventAsync(enrolled, pendingPeriod)).EnsureSuccessStatusCode();
+        var dismissed = pendingPeriod with { EventId = Guid.NewGuid(), OccurredAtUtc = DateTimeOffset.UtcNow.AddMilliseconds(10), PayloadJson = $"{{\"idlePeriodId\":\"{periodId}\",\"status\":\"dismissed\",\"text\":null}}" };
+        (await SendAgentEventAsync(enrolled, dismissed)).EnsureSuccessStatusCode();
+        (await SendAgentEventAsync(enrolled, dismissed)).EnsureSuccessStatusCode();
+        explanations = await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/admin/idle-explanations");
+        Assert.Equal(2, explanations!.Length);
+        Assert.Single(explanations.Where(x => x.GetProperty("status").GetString() == "dismissed"));
 
         using var rotateRequest = new HttpRequestMessage(HttpMethod.Post, "/api/agent/v1/credentials/rotate");
         rotateRequest.Headers.Authorization = new AuthenticationHeaderValue("WorkControl", $"{enrolled.KeyId}.{enrolled.Secret}");

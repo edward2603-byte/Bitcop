@@ -25,7 +25,7 @@ public sealed record DashboardRow(
     DateTimeOffset? FirstSignalUtc,
     DateTimeOffset? LastSignalUtc,
     TimelineResponse Timeline,
-    ScheduledWorkSummary Schedule);
+    ScheduledWorkSummary? Schedule);
 
 public sealed record LoginRequest([property: Required, EmailAddress, MaxLength(256)] string Email, [property: Required, MaxLength(256)] string Password);
 public sealed record CurrentUserResponse(Guid Id, string Email, IReadOnlyList<string> Roles);

@@ -241,7 +241,7 @@ app.MapGet("/api/auth/me", async (ClaimsPrincipal principal, UserManager<AppUser
     return Results.Ok(new CurrentUserResponse(user.Id, user.Email ?? user.UserName ?? string.Empty, (await userManager.GetRolesAsync(user)).ToArray()));
 }).RequireAuthorization();
 
-app.MapGet("/api/dashboard", async (Guid? groupId, ClaimsPrincipal principal, UserManager<AppUser> userManager,
+app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, ClaimsPrincipal principal, UserManager<AppUser> userManager,
     WorkControlDbContext db, IConfiguration configuration, CancellationToken ct) =>
 {
     var user = await userManager.GetUserAsync(principal);
@@ -258,37 +258,58 @@ app.MapGet("/api/dashboard", async (Guid? groupId, ClaimsPrincipal principal, Us
     var devices = await query.Include(x => x.Employee)!.ThenInclude(x => x!.WorkGroup).Include(x => x.Events)
         .OrderBy(x => x.Employee!.DisplayName).ToListAsync(ct);
     var now = DateTimeOffset.UtcNow;
-    var start = DateTimeOffset.Now.Date;
+    var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local).DateTime);
+    var selected = date ?? today;
+    if (selected > today || selected == DateOnly.MaxValue) return Results.BadRequest("Будущая дата недоступна.");
+    var localStart = selected.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+    var localEnd = selected.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+    if (TimeZoneInfo.Local.IsInvalidTime(localStart) || TimeZoneInfo.Local.IsAmbiguousTime(localStart) || TimeZoneInfo.Local.IsInvalidTime(localEnd) || TimeZoneInfo.Local.IsAmbiguousTime(localEnd))
+        return Results.BadRequest("Граница дня неоднозначна в часовом поясе сервера.");
+    var start = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localStart, TimeZoneInfo.Local));
+    var end = selected == today ? now : new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localEnd, TimeZoneInfo.Local));
+    var referenceMarkers = new List<TimelineMarker>();
+    foreach (var (hour, kind) in new[] { (9, "reference.start"), (13, "reference.lunch-start"), (14, "reference.lunch-end"), (18, "reference.end") })
+    {
+        var local = selected.ToDateTime(new TimeOnly(hour, 0), DateTimeKind.Unspecified);
+        if (TimeZoneInfo.Local.IsInvalidTime(local) || TimeZoneInfo.Local.IsAmbiguousTime(local)) continue;
+        var point = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, TimeZoneInfo.Local));
+        if (point >= start && point <= end) referenceMarkers.Add(new TimelineMarker(point, kind));
+    }
     var onlineSeconds = Math.Max(1, configuration.GetValue("Presence:OnlineThresholdSeconds", 90));
     var gapSeconds = Math.Max(1, configuration.GetValue("Telemetry:MaximumSignalGapSeconds", 90));
     var rows = devices.Select(device =>
     {
-        var summary = ActivityMetrics.GetActivitySummary(device.Events, start, now, gapSeconds);
+        var summary = ActivityMetrics.GetActivitySummary(device.Events, start, end, gapSeconds);
         var online = device.LastSeenAtUtc > now.AddSeconds(-onlineSeconds);
-        var timeline = ActivityTimeline.Build(device.Events, start, now, gapSeconds);
-        var schedule = ScheduledWork.Calculate(timeline, DateOnly.FromDateTime(DateTime.Now), TimeZoneInfo.Local,
-            new TimeOnly(9, 0), new TimeOnly(13, 0), new TimeOnly(14, 0), new TimeOnly(18, 0), now);
+        var timeline = ActivityTimeline.Build(device.Events, start, end, gapSeconds) with { ReferenceMarkers = referenceMarkers, TimeZone = TimeZoneInfo.Local.Id };
         return new DashboardRow(device.Employee!.DisplayName, device.Employee.WorkGroup!.Name, device.ComputerName,
             device.LastSeenAtUtc, online ? "На связи" : "Нет связи",
             summary.ObservedSeconds, summary.ActiveSeconds, online ? ActivityMetrics.GetActivityState(device.Events, now, onlineSeconds) : "Нет данных",
             summary.IdleSeconds, summary.UnknownSeconds, summary.FirstSignalUtc, summary.LastSignalUtc,
-            timeline, schedule);
+            timeline, null);
     });
     return Results.Ok(rows);
 }).RequireAuthorization();
 
 app.MapGet("/api/admin/idle-explanations", async (WorkControlDbContext db, CancellationToken ct) =>
 {
-    var events = await db.AgentEvents.AsNoTracking().Where(e => e.EventType == "idle.explanation")
+    var events = await db.AgentEvents.AsNoTracking().Where(e => e.EventType == "idle.explanation" || e.EventType == "idle.period")
         .Include(e => e.Device)!.ThenInclude(d => d!.Employee).ToListAsync(ct);
     var result = new List<object>();
-    foreach (var item in events.OrderByDescending(e => e.OccurredAtUtc).Take(500))
+    var seen = new HashSet<string>();
+    foreach (var item in events.OrderByDescending(e => e.OccurredAtUtc).ThenByDescending(e => e.ReceivedAtUtc))
     {
         try
         {
             using var json = JsonDocument.Parse(item.PayloadJson ?? "null");
-            if (json.RootElement.ValueKind != JsonValueKind.Object || !json.RootElement.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.String) continue;
-            result.Add(new { item.EventId, item.OccurredAtUtc, employee = item.Device?.Employee?.DisplayName ?? "Не назначен", computer = item.Device?.ComputerName ?? "Неизвестен", text = text.GetString() });
+            var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) continue;
+            string? Read(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            var id = Read("idlePeriodId");
+            var key = item.DeviceId.ToString("D") + ":" + (id ?? item.EventId.ToString("D"));
+            if (!seen.Add(key)) continue;
+            result.Add(new { item.EventId, item.OccurredAtUtc, idlePeriodId = id, employee = item.Device?.Employee?.DisplayName ?? "Не назначен", computer = item.Device?.ComputerName ?? "Неизвестен", text = Read("text"), status = Read("status") ?? "answered", startUtc = Read("startUtc"), endUtc = Read("endUtc"), shownAtUtc = Read("shownAtUtc"), answeredAtUtc = Read("answeredAtUtc"), approximate = !root.TryGetProperty("approximate", out var estimate) || estimate.ValueKind != JsonValueKind.False });
+            if (result.Count >= 500) break;
         }
         catch (JsonException) { }
     }

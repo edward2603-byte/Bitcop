@@ -13,7 +13,9 @@ public sealed class TelemetryService(WorkControlDbContext db)
     {
         if (request.EventId == Guid.Empty) throw new ArgumentException("Не задан EventId.");
         if (string.IsNullOrWhiteSpace(request.EventType) || request.EventType.Length > 64) throw new ArgumentException("Некорректный тип события.");
-        if (request.OccurredAtUtc > DateTimeOffset.UtcNow.AddMinutes(5) || request.OccurredAtUtc < DateTimeOffset.UtcNow.AddDays(-7))
+        // Offline queues can legitimately be older than seven days. Preserve their
+        // original timestamps; replay is controlled by EventId deduplication.
+        if (request.OccurredAtUtc > DateTimeOffset.UtcNow.AddMinutes(5) || request.OccurredAtUtc == DateTimeOffset.MinValue)
             throw new ArgumentException("Время события находится вне допустимого диапазона.");
         if (request.PayloadJson is not null && Encoding.UTF8.GetByteCount(request.PayloadJson) > 64 * 1024)
             throw new ArgumentException("Payload превышает 64 КБ.");
@@ -30,6 +32,15 @@ public sealed class TelemetryService(WorkControlDbContext db)
                 explanation.ValueKind != JsonValueKind.String ||
                 string.IsNullOrWhiteSpace(explanation.GetString()) || explanation.GetString()!.Length > 1000)
                 throw new ArgumentException("Пояснение должно содержать от 1 до 1000 символов.");
+        }
+        if (request.EventType == "idle.period")
+        {
+            using var document = JsonDocument.Parse(request.PayloadJson ?? "null");
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("idlePeriodId", out var id) || id.ValueKind != JsonValueKind.String || !Guid.TryParse(id.GetString(), out var parsed) || parsed == Guid.Empty ||
+                !root.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.String || status.GetString() is not ("pending" or "answered" or "dismissed")) throw new ArgumentException("Некорректный период неактивности.");
+            if (root.TryGetProperty("text", out var text) && text.ValueKind != JsonValueKind.Null && (text.ValueKind != JsonValueKind.String || text.GetString()!.Length > 1000)) throw new ArgumentException("Некорректное пояснение.");
+            if (status.GetString() == "answered" && (!root.TryGetProperty("text", out text) || text.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(text.GetString()))) throw new ArgumentException("Пустой ответ недопустим.");
         }
 
         var duplicate = await db.AgentEvents.AnyAsync(x => x.EventId == request.EventId, ct);

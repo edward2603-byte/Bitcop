@@ -8,6 +8,11 @@ namespace WorkControl.Api.Tests;
 public sealed class AgentBehaviorTests
 {
     [Theory]
+    [InlineData(300, false)] [InlineData(301, true)]
+    public void Question_requires_strictly_more_than_threshold(long seconds, bool expected) =>
+        Assert.Equal(expected, IdleQuestionPolicy.ThresholdExceeded(seconds, new ActivityOptions(60, 300)));
+
+    [Theory]
     [InlineData(59, "active", false)] [InlineData(60, "idle", false)]
     [InlineData(299, "idle", false)] [InlineData(300, "idle", true)]
     public void Activity_thresholds_are_independent(long idleSeconds, string expectedState, bool expectedLongAbsence)
@@ -126,6 +131,46 @@ public sealed class AgentBehaviorTests
             var delivered = new AgentEventDispatcher(new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK))), reopened);
             await delivered.FlushAsync("http://localhost:5080", credential);
             Assert.Empty(reopened.GetPending());
+        }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public void Idle_period_and_its_status_survive_restart_and_queue_recovery()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"workcontrol-period-{Guid.NewGuid():N}.db");
+        try
+        {
+            var store = new LocalEventStore(path); store.Initialize();
+            var start = DateTimeOffset.UtcNow.AddMinutes(-6);
+            var period = new IdlePeriod(Guid.NewGuid(), Guid.NewGuid(), "test", "real", start, null, true, null, null, "pending", null);
+            store.SaveIdlePeriod(period, DateTimeOffset.UtcNow);
+            var reopened = new LocalEventStore(path); reopened.Initialize();
+            Assert.Equal(period.IdlePeriodId, reopened.GetPendingIdlePeriod()!.IdlePeriodId);
+            var answered = period with { EndUtc = DateTimeOffset.UtcNow, ShownAtUtc = DateTimeOffset.UtcNow, AnsweredAtUtc = DateTimeOffset.UtcNow, Status = "answered", Text = "Тест" };
+            reopened.SaveIdlePeriod(answered, DateTimeOffset.UtcNow);
+            Assert.Null(reopened.GetPendingIdlePeriod());
+            Assert.Equal(2, reopened.GetPending().Count(x => x.EventType == "idle.period"));
+        }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public void Existing_queue_is_preserved_when_idle_period_storage_is_added()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"workcontrol-old-queue-{Guid.NewGuid():N}.db");
+        var id = Guid.NewGuid();
+        try
+        {
+            using (var connection = new SqliteConnection($"Data Source={path}"))
+            {
+                connection.Open(); using var command = connection.CreateCommand();
+                command.CommandText = "CREATE TABLE PendingEvents (EventId TEXT PRIMARY KEY, AgentId TEXT NOT NULL, EventType TEXT NOT NULL, OccurredAtUtc TEXT NOT NULL, PayloadJson TEXT NOT NULL); INSERT INTO PendingEvents VALUES ($id, 'test', 'activity.status', '2026-01-01T00:00:00+00:00', '{}');";
+                command.Parameters.AddWithValue("$id", id.ToString()); command.ExecuteNonQuery();
+            }
+            var store = new LocalEventStore(path); store.Initialize();
+            Assert.Equal(id, Assert.Single(store.GetPending()).EventId);
+            Assert.Null(store.GetPendingIdlePeriod());
         }
         finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
     }

@@ -8,7 +8,7 @@ it('показывает оценки, неизвестное время и от
     { startUtc: '2026-12-01T00:01:00Z', endUtc: '2026-12-01T00:02:00Z', kind: 'active' }
   ], markers: [{ timeUtc: '2026-12-01T00:01:00Z', kind: 'system.lock' }] }} />);
   expect(screen.getByRole('img', { name: /Шкала/ })).toBeInTheDocument();
-  expect(screen.getByTitle(/Неизвестно:/)).toBeInTheDocument();
+  expect(screen.getByTitle(/Нет данных:/)).toBeInTheDocument();
   fireEvent.click(screen.getByText('Отметки событий (1)'));
   expect(screen.getByText(/Блокировка Windows/)).toBeInTheDocument();
   expect(screen.getByText(/Отсутствие отметки не доказывает/)).toBeInTheDocument();
