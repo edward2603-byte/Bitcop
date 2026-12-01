@@ -59,4 +59,24 @@ public class ActivityMetricsTests
         Assert.Equal("Неактивен", ActivityMetrics.GetActivityState([old, fresh, future], Start.AddSeconds(200), 90));
         Assert.Equal("Нет данных", ActivityMetrics.GetActivityState([old, future], Start.AddSeconds(200), 90));
     }
+
+    [Fact]
+    public void Restart_between_close_signals_does_not_create_an_estimated_interval()
+    {
+        var first = Guid.NewGuid(); var second = Guid.NewGuid();
+        string Payload(Guid id) => $"{{\"state\":\"active\",\"testMode\":\"real\",\"sessionId\":\"{id:D}\"}}";
+        var events = new[] { Signal(0, Payload(first)), Signal(30, Payload(first)), Signal(45, Payload(second)), Signal(75, Payload(second)) };
+        var result = ActivityMetrics.GetActivitySummary(events, Start, Start.AddSeconds(90), 90);
+        Assert.Equal(60, result.ActiveSeconds);
+        Assert.Equal(30, result.UnknownSeconds);
+    }
+
+    [Fact]
+    public void Missing_or_invalid_session_does_not_join_new_session()
+    {
+        var payload = $"{{\"state\":\"idle\",\"sessionId\":\"{Guid.NewGuid():D}\"}}";
+        var invalid = "{\"state\":\"idle\",\"sessionId\":\"not-a-guid\"}";
+        var result = ActivityMetrics.GetActivitySummary([Signal(0, Idle), Signal(30, payload), Signal(60, invalid)], Start, Start.AddSeconds(90), 90);
+        Assert.Equal(0, result.ObservedSeconds); Assert.Equal(90, result.UnknownSeconds);
+    }
 }

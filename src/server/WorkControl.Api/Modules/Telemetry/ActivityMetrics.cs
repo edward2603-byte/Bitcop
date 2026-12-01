@@ -66,7 +66,14 @@ public static class ActivityMetrics
         var mode = document.RootElement.TryGetProperty("testMode", out var value)
             ? value.ValueKind == JsonValueKind.String ? value.GetString() : null
             : "legacy";
-        return mode is "real" or "synthetic" or "local" or "legacy" ? $"{state}|{mode}" : null;
+        if (mode is not ("real" or "synthetic" or "local" or "legacy")) return null;
+        var session = "legacy";
+        if (document.RootElement.TryGetProperty("sessionId", out var sessionElement))
+        {
+            if (sessionElement.ValueKind != JsonValueKind.String || !Guid.TryParse(sessionElement.GetString(), out var id) || id == Guid.Empty) return null;
+            session = id.ToString("D");
+        }
+        return $"{state}|{mode}|{session}";
     }
 
     private static bool TryReadPayload(string? payloadJson, out string? state, out bool longAbsence)

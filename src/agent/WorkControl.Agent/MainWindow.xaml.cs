@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private readonly ActivityOptions _activityOptions;
     private readonly AgentEventDispatcher _dispatcher;
     private readonly DispatcherTimer _heartbeatTimer;
+    private readonly Guid _observationSessionId = Guid.NewGuid();
     private bool _isSending;
 
     public MainWindow()
@@ -99,7 +100,7 @@ public partial class MainWindow : Window
             var activity = AgentProfile.ReadActivity(_activityOptions);
             var activityEvent = new AgentControlEvent(
                 Guid.NewGuid(), settings.AgentId, "activity.status", DateTimeOffset.UtcNow,
-                JsonSerializer.Serialize(new { state = activity.State, idleSeconds = activity.IdleSeconds, longAbsence = activity.IsLongAbsence, testMode = AgentProfile.IsRealPilot ? "real" : AgentProfile.IsSyntheticPilot ? "synthetic" : "local" }));
+                JsonSerializer.Serialize(new { state = activity.State, idleSeconds = activity.IdleSeconds, longAbsence = activity.IsLongAbsence, testMode = AgentProfile.IsRealPilot ? "real" : AgentProfile.IsSyntheticPilot ? "synthetic" : "local", sessionId = _observationSessionId }));
             await _dispatcher.QueueAndSendAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret), activityEvent);
 
             var activityLabel = activity.State switch
