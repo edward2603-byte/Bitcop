@@ -18,7 +18,11 @@ public sealed record DashboardRow(
     string Status,
     long ObservedSeconds,
     long ActiveSeconds,
-    string ActivityState);
+    string ActivityState,
+    long IdleSeconds,
+    long UnknownSeconds,
+    DateTimeOffset? FirstSignalUtc,
+    DateTimeOffset? LastSignalUtc);
 
 public sealed record LoginRequest([property: Required, EmailAddress, MaxLength(256)] string Email, [property: Required, MaxLength(256)] string Password);
 public sealed record CurrentUserResponse(Guid Id, string Email, IReadOnlyList<string> Roles);

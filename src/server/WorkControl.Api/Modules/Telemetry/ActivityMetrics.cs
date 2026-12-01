@@ -3,15 +3,16 @@ using WorkControl.Api.Domain;
 
 namespace WorkControl.Api.Modules.Telemetry;
 
-public sealed record ActivitySummary(long ObservedSeconds, long ActiveSeconds);
+public sealed record ActivitySummary(long ObservedSeconds, long ActiveSeconds, long IdleSeconds, long UnknownSeconds,
+    DateTimeOffset? FirstSignalUtc, DateTimeOffset? LastSignalUtc);
 
 public static class ActivityMetrics
 {
-    public static string GetActivityState(IEnumerable<AgentEvent> events)
+    public static string GetActivityState(IEnumerable<AgentEvent> events, DateTimeOffset now, int freshnessSeconds)
     {
         var latest = events
-            .Where(x => x.EventType == "activity.status")
-            .OrderByDescending(x => x.ReceivedAtUtc)
+            .Where(x => x.EventType == "activity.status" && x.OccurredAtUtc <= now && x.OccurredAtUtc >= now.AddSeconds(-freshnessSeconds))
+            .OrderByDescending(x => x.OccurredAtUtc)
             .FirstOrDefault();
         if (!TryReadPayload(latest?.PayloadJson, out var state, out var longAbsence)) return "Нет данных";
 
@@ -30,33 +31,42 @@ public static class ActivityMetrics
         DateTimeOffset now,
         int maximumSignalGapSeconds)
     {
-        var activityEvents = events
-            .Where(x => x.EventType == "activity.status")
-            .OrderBy(x => x.OccurredAtUtc)
-            .ToList();
-        if (activityEvents.Count == 0) return new ActivitySummary(0, 0);
-
-        long observedSeconds = 0;
-        long activeSeconds = 0;
-        for (var index = 0; index < activityEvents.Count; index++)
+        if (now < startOfDay || maximumSignalGapSeconds <= 0) throw new ArgumentOutOfRangeException(nameof(now));
+        // A sample is not proof of an interval. Same-state adjacent samples allow only a
+        // labelled estimate; transitions, invalid samples and large gaps remain unknown.
+        var samples = events.Where(x => x.EventType == "activity.status" && x.OccurredAtUtc >= startOfDay && x.OccurredAtUtc <= now)
+            .GroupBy(x => x.OccurredAtUtc).OrderBy(g => g.Key)
+            .Select(g => new { Time = g.Key, States = g.Select(x => SampleState(x.PayloadJson)).Distinct().ToArray() })
+            .Select(x => new { x.Time, State = x.States.Length == 1 ? x.States[0] : null }).ToList();
+        var withinDay = samples;
+        long activeTicks = 0, idleTicks = 0;
+        for (var index = 0; index + 1 < samples.Count; index++)
         {
-            var current = activityEvents[index];
-            var intervalStart = current.OccurredAtUtc < startOfDay ? startOfDay : current.OccurredAtUtc;
-            var nextAt = index + 1 < activityEvents.Count ? activityEvents[index + 1].OccurredAtUtc : now;
-            var intervalEnd = nextAt < now ? nextAt : now;
-            var maximumEnd = current.OccurredAtUtc.AddSeconds(maximumSignalGapSeconds);
-            if (intervalEnd > maximumEnd) intervalEnd = maximumEnd;
-            if (intervalEnd <= intervalStart) continue;
-
-            var seconds = (long)(intervalEnd - intervalStart).TotalSeconds;
-            observedSeconds += seconds;
-            if (TryReadPayload(current.PayloadJson, out var state, out _) && state == "active")
-            {
-                activeSeconds += seconds;
-            }
+            var current = samples[index];
+            var next = samples[index + 1];
+            if (current.State is null || current.State != next.State ||
+                (next.Time - current.Time).TotalSeconds > maximumSignalGapSeconds) continue;
+            var intervalStart = current.Time < startOfDay ? startOfDay : current.Time;
+            if (next.Time <= intervalStart) continue;
+            var ticks = (next.Time - intervalStart).Ticks;
+            if (current.State.StartsWith("active|", StringComparison.Ordinal)) activeTicks += ticks;
+            else if (current.State.StartsWith("idle|", StringComparison.Ordinal)) idleTicks += ticks;
         }
+        var active = activeTicks / TimeSpan.TicksPerSecond;
+        var idle = idleTicks / TimeSpan.TicksPerSecond;
+        var period = (now - startOfDay).Ticks / TimeSpan.TicksPerSecond;
+        return new ActivitySummary(active + idle, active, idle, period - active - idle,
+            withinDay.FirstOrDefault()?.Time, withinDay.LastOrDefault()?.Time);
+    }
 
-        return new ActivitySummary(observedSeconds, activeSeconds);
+    private static string? SampleState(string? payload)
+    {
+        if (!TryReadPayload(payload, out var state, out _) || state is not ("active" or "idle")) return null;
+        using var document = JsonDocument.Parse(payload!);
+        var mode = document.RootElement.TryGetProperty("testMode", out var value)
+            ? value.ValueKind == JsonValueKind.String ? value.GetString() : null
+            : "legacy";
+        return mode is "real" or "synthetic" or "local" or "legacy" ? $"{state}|{mode}" : null;
     }
 
     private static bool TryReadPayload(string? payloadJson, out string? state, out bool longAbsence)
@@ -68,7 +78,7 @@ public static class ActivityMetrics
         try
         {
             using var document = JsonDocument.Parse(payloadJson);
-            if (!document.RootElement.TryGetProperty("state", out var stateElement)) return false;
+            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("state", out var stateElement) || stateElement.ValueKind != JsonValueKind.String) return false;
             state = stateElement.GetString();
             if (document.RootElement.TryGetProperty("longAbsence", out var longAbsenceElement) &&
                 longAbsenceElement.ValueKind is JsonValueKind.True or JsonValueKind.False)

@@ -9,6 +9,10 @@ export type DashboardRow = {
   observedSeconds: number;
   activeSeconds: number;
   activityState: string;
+  idleSeconds: number;
+  unknownSeconds: number;
+  firstSignalUtc: string | null;
+  lastSignalUtc: string | null;
 };
 
 export async function loadDashboard(): Promise<DashboardRow[]> {

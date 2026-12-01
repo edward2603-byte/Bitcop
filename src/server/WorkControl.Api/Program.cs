@@ -263,9 +263,11 @@ app.MapGet("/api/dashboard", async (Guid? groupId, ClaimsPrincipal principal, Us
     var rows = devices.Select(device =>
     {
         var summary = ActivityMetrics.GetActivitySummary(device.Events, start, now, gapSeconds);
+        var online = device.LastSeenAtUtc > now.AddSeconds(-onlineSeconds);
         return new DashboardRow(device.Employee!.DisplayName, device.Employee.WorkGroup!.Name, device.ComputerName,
-            device.LastSeenAtUtc, device.LastSeenAtUtc > now.AddSeconds(-onlineSeconds) ? "На связи" : "Нет связи",
-            summary.ObservedSeconds, summary.ActiveSeconds, ActivityMetrics.GetActivityState(device.Events));
+            device.LastSeenAtUtc, online ? "На связи" : "Нет связи",
+            summary.ObservedSeconds, summary.ActiveSeconds, online ? ActivityMetrics.GetActivityState(device.Events, now, onlineSeconds) : "Нет данных",
+            summary.IdleSeconds, summary.UnknownSeconds, summary.FirstSignalUtc, summary.LastSignalUtc);
     });
     return Results.Ok(rows);
 }).RequireAuthorization();

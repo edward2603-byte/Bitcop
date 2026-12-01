@@ -1,0 +1,62 @@
+using WorkControl.Api.Domain;
+using WorkControl.Api.Modules.Telemetry;
+using Xunit;
+
+namespace WorkControl.Api.Tests;
+
+public class ActivityMetricsTests
+{
+    private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+    private static AgentEvent Signal(int second, string payload) => new()
+    {
+        EventType = "activity.status", EventId = Guid.NewGuid(), OccurredAtUtc = Start.AddSeconds(second),
+        ReceivedAtUtc = Start.AddSeconds(second), PayloadJson = payload
+    };
+    private const string Active = "{\"state\":\"active\"}";
+    private const string Idle = "{\"state\":\"idle\"}";
+
+    [Fact]
+    public void Empty_and_single_signal_never_infer_time()
+    {
+        var empty = ActivityMetrics.GetActivitySummary([], Start, Start.AddSeconds(120), 90);
+        Assert.Equal(120, empty.UnknownSeconds); Assert.Equal(0, empty.ObservedSeconds); Assert.Null(empty.FirstSignalUtc);
+        var one = ActivityMetrics.GetActivitySummary([Signal(30, Active)], Start, Start.AddSeconds(120), 90);
+        Assert.Equal(120, one.UnknownSeconds); Assert.Equal(0, one.ActiveSeconds); Assert.Equal(Start.AddSeconds(30), one.LastSignalUtc);
+    }
+
+    [Fact]
+    public void Transitions_long_gaps_and_unbounded_tail_are_unknown()
+    {
+        var events = new[] { Signal(10, Active), Signal(40, Active), Signal(70, Idle), Signal(100, Idle), Signal(250, Idle) };
+        var result = ActivityMetrics.GetActivitySummary(events, Start, Start.AddSeconds(300), 90);
+        Assert.Equal(30, result.ActiveSeconds); Assert.Equal(30, result.IdleSeconds);
+        Assert.Equal(240, result.UnknownSeconds); Assert.Equal(60, result.ObservedSeconds);
+    }
+
+    [Fact]
+    public void Invalid_conflicting_and_mixed_mode_samples_are_unknown()
+    {
+        var events = new[] { Signal(0, Active), Signal(30, "{\"state\":42}"), Signal(60, Idle), Signal(60, Active),
+            Signal(90, "{\"state\":\"active\",\"testMode\":\"real\"}"), Signal(120, "{\"state\":\"active\",\"testMode\":\"synthetic\"}") };
+        var result = ActivityMetrics.GetActivitySummary(events, Start, Start.AddSeconds(150), 90);
+        Assert.Equal(0, result.ObservedSeconds); Assert.Equal(150, result.UnknownSeconds);
+    }
+
+    [Fact]
+    public void Clips_at_day_boundary_and_ignores_future_signals()
+    {
+        var result = ActivityMetrics.GetActivitySummary([Signal(-20, Active), Signal(10, Active), Signal(40, Active), Signal(200, Active)], Start, Start.AddSeconds(60), 90);
+        Assert.Equal(30, result.ActiveSeconds); Assert.Equal(30, result.UnknownSeconds);
+        Assert.Equal(Start.AddSeconds(10), result.FirstSignalUtc); Assert.Equal(Start.AddSeconds(40), result.LastSignalUtc);
+    }
+
+    [Fact]
+    public void Delayed_or_future_samples_do_not_report_current_activity()
+    {
+        var old = Signal(10, Active); old.ReceivedAtUtc = Start.AddSeconds(200);
+        var fresh = Signal(190, Idle); fresh.ReceivedAtUtc = Start.AddSeconds(190);
+        var future = Signal(201, Active);
+        Assert.Equal("Неактивен", ActivityMetrics.GetActivityState([old, fresh, future], Start.AddSeconds(200), 90));
+        Assert.Equal("Нет данных", ActivityMetrics.GetActivityState([old, future], Start.AddSeconds(200), 90));
+    }
+}

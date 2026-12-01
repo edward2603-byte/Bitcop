@@ -18,13 +18,15 @@ describe('защищённая панель WorkControl', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
       if (path.endsWith('/api/auth/me')) return response(200, { id: '1', email: 'user@test.local', roles: ['MAIN_USER'] });
-      if (path.endsWith('/api/dashboard')) return response(200, [{ employee: 'Тестовый Пользователь', group: 'Проектный отдел', computer: 'TEST-PC', lastSeenAtUtc: '2026-11-24T06:00:00Z', status: 'Нет связи', observedSeconds: 60, activeSeconds: 60, activityState: 'Активен' }]);
+      if (path.endsWith('/api/dashboard')) return response(200, [{ employee: 'Тестовый Пользователь', group: 'Проектный отдел', computer: 'TEST-PC', lastSeenAtUtc: '2026-11-24T06:00:00Z', status: 'Нет связи', observedSeconds: 60, activeSeconds: 60, idleSeconds: 0, unknownSeconds: 3600, firstSignalUtc: '2026-11-24T06:00:00Z', lastSignalUtc: '2026-11-24T06:00:30Z', activityState: 'Нет данных' }]);
       return response(404);
     }));
     render(<App />);
     expect(await screen.findByText(/Источник: защищённый API/)).toBeInTheDocument();
     const row = screen.getByText('Тестовый Пользователь').closest('tr');
-    expect(row).not.toBeNull(); expect(within(row!).getByText('Нет связи')).toBeInTheDocument(); expect(within(row!).getByText('Активен')).toBeInTheDocument();
+    expect(row).not.toBeNull(); expect(within(row!).getByText('Нет связи')).toBeInTheDocument(); expect(within(row!).getByText('Нет данных')).toBeInTheDocument();
+    expect(screen.getByText('Неизвестно с начала дня')).toBeInTheDocument();
+    expect(within(row!).getByText('1 ч 00 мин 00 с')).toBeInTheDocument();
     expect(screen.queryByText(/ДЕМОНСТРАЦИОННЫЕ ДАННЫЕ/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Табели' })).not.toBeInTheDocument();
   });
