@@ -25,12 +25,14 @@ public partial class MainWindow : Window
     private bool _allowClose;
     private IdlePeriod? _idlePeriod;
     private bool _questionOpen;
+    private bool _systemEnding;
     private DateTimeOffset? _lockStartedUtc;
     private DateTimeOffset? _suspendStartedUtc;
 
     public MainWindow()
     {
         InitializeComponent();
+        Application.Current.SessionEnding += (_, _) => _systemEnding = true;
         if (AgentProfile.IsSyntheticPilot)
         {
             Title = "WorkControl — синтетический тест";
@@ -56,7 +58,7 @@ public partial class MainWindow : Window
         _idleTimer.Tick += (_, _) => CheckLongIdle();
         Loaded += async (_, _) =>
         {
-            if (AgentProfile.IsRealPilot && MessageBox.Show("Разрешить передачу состояния активности, длительности простоя и событий блокировки и сна на тестовый сервер? После длительной неактивности можно отправить объяснение администратору. Для остановки закройте окно. Содержимое ввода и экраны не собираются.", "WorkControl — реальный тест", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (AgentProfile.IsRealPilot && MessageBox.Show("Разрешить передачу состояния активности, длительности простоя и событий блокировки и сна на тестовый сервер? После длительной неактивности окно вопроса закрывается только после сохранения ответа, доступного администратору. Для остановки агента закройте его окно. Содержимое ввода и экраны не собираются.", "WorkControl — реальный тест", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             {
                 Close();
                 return;
@@ -143,21 +145,24 @@ public partial class MainWindow : Window
         try { _store.SaveIdlePeriod(shown, now); _idlePeriod = shown; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { StatusText.Text = "Не удалось сохранить вопрос о неактивности."; return; }
         var dialog = new Window { Title = "WorkControl — пояснение неактивности", Owner = this, Width = 480, Height = 290, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var saved = false;
+        dialog.Closing += (_, e) => { if (!IdleQuestionPolicy.CanClose(saved, _systemEnding)) e.Cancel = true; };
         var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(new TextBlock { Text = "Чем вы занимались во время отсутствия активности за компьютером? Ответ добровольный, он будет сохранён и доступен администратору.", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "Чем вы занимались во время отсутствия активности за компьютером? Для закрытия окна введите ответ. Ответ будет сохранён и доступен администратору.", TextWrapping = TextWrapping.Wrap });
         var input = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 95, MaxLength = 1000, Margin = new Thickness(0, 10, 0, 10) };
         panel.Children.Add(input);
         var send = new Button { Content = "Сохранить ответ", MinHeight = 32, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
         send.Click += (_, _) =>
         {
             var answer = input.Text.Trim();
-            if (answer.Length == 0) { MessageBox.Show(dialog, "Введите ответ или закройте окно.", "WorkControl"); return; }
+            if (!IdleQuestionPolicy.ValidAnswer(answer)) { MessageBox.Show(dialog, "Введите ответ, чтобы закрыть окно.", "WorkControl"); return; }
             try
             {
                 var answeredAt = DateTimeOffset.UtcNow;
                 var answered = shown with { Status = "answered", Text = answer, AnsweredAtUtc = answeredAt };
                 _store.SaveIdlePeriod(answered, answeredAt);
                 _idlePeriod = null;
+                saved = true;
                 dialog.Close();
                 StatusText.Text = "Ответ сохранён локально и будет отправлен при следующей связи.";
             }
@@ -167,11 +172,6 @@ public partial class MainWindow : Window
         panel.Children.Add(send);
         dialog.Content = panel;
         dialog.ShowDialog();
-        if (_idlePeriod is not null)
-        {
-            try { var dismissed = shown with { Status = "dismissed" }; _store.SaveIdlePeriod(dismissed, DateTimeOffset.UtcNow); _idlePeriod = null; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { StatusText.Text = "Не удалось сохранить факт закрытия вопроса; он будет показан снова."; }
-        }
     }
 
     private async Task SendControlEventAsync(bool isManual)

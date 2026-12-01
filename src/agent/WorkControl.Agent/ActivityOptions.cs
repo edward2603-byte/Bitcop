@@ -30,4 +30,6 @@ public sealed record ActivityOptions(long IdleThresholdSeconds, long LongAbsence
 public static class IdleQuestionPolicy
 {
     public static bool ThresholdExceeded(long idleSeconds, ActivityOptions options) => idleSeconds > options.LongAbsenceThresholdSeconds;
+    public static bool CanClose(bool answerSaved, bool systemEnding) => answerSaved || systemEnding;
+    public static bool ValidAnswer(string? text) => !string.IsNullOrWhiteSpace(text) && text.Trim().Length <= 1000;
 }

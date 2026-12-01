@@ -8,6 +8,15 @@ namespace WorkControl.Api.Tests;
 public sealed class AgentBehaviorTests
 {
     [Theory]
+    [InlineData(false, false, false)] [InlineData(true, false, true)] [InlineData(false, true, true)]
+    public void Question_can_close_only_after_saving_or_when_system_ends(bool saved, bool systemEnding, bool expected) =>
+        Assert.Equal(expected, IdleQuestionPolicy.CanClose(saved, systemEnding));
+
+    [Theory]
+    [InlineData("", false)] [InlineData("   ", false)] [InlineData("Тест", true)]
+    public void Explanation_requires_nonempty_text(string text, bool expected) => Assert.Equal(expected, IdleQuestionPolicy.ValidAnswer(text));
+
+    [Theory]
     [InlineData(300, false)] [InlineData(301, true)]
     public void Question_requires_strictly_more_than_threshold(long seconds, bool expected) =>
         Assert.Equal(expected, IdleQuestionPolicy.ThresholdExceeded(seconds, new ActivityOptions(60, 300)));
