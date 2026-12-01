@@ -25,6 +25,30 @@ public sealed class AgentBehaviorTests
         Assert.Throws<InvalidOperationException>(() => AgentSettings.EnsureApiUrl("http://192.168.1.20:5080"));
 
     [Fact]
+    public void Real_pilot_is_isolated_and_restricts_the_server()
+    {
+        var oldReal = Environment.GetEnvironmentVariable("WORKCONTROL_REAL_PILOT");
+        var oldSynthetic = Environment.GetEnvironmentVariable("WORKCONTROL_SYNTHETIC_PILOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("WORKCONTROL_REAL_PILOT", "1");
+            Environment.SetEnvironmentVariable("WORKCONTROL_SYNTHETIC_PILOT", null);
+            Assert.True(AgentProfile.IsRealPilot);
+            Assert.Equal("Pilot2PC-Real", Path.GetFileName(AgentProfile.DataDirectory));
+            AgentSettings.EnsureApiUrl("https://workcontrol-pilot.test:27520");
+            Assert.Throws<InvalidOperationException>(() => AgentSettings.EnsureApiUrl("https://example.org"));
+            Assert.Throws<InvalidOperationException>(() => AgentSettings.EnsureApiUrl("http://localhost:5080"));
+            Environment.SetEnvironmentVariable("WORKCONTROL_SYNTHETIC_PILOT", "1");
+            Assert.Throws<InvalidOperationException>(() => AgentProfile.DataDirectory);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("WORKCONTROL_REAL_PILOT", oldReal);
+            Environment.SetEnvironmentVariable("WORKCONTROL_SYNTHETIC_PILOT", oldSynthetic);
+        }
+    }
+
+    [Fact]
     public async Task Synthetic_pilot_uses_separate_storage_and_synthetic_data()
     {
         var previous = Environment.GetEnvironmentVariable("WORKCONTROL_SYNTHETIC_PILOT");

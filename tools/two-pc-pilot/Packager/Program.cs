@@ -28,8 +28,12 @@ try
     CopyDirectory(Path.Combine(release, args.Length > 0 && args[0] == "--feedback" ? "agent-feedback" : "agent"), Path.Combine(stage, "agent"));
     CopyDirectory(Path.Combine(release, "client-setup"), Path.Combine(stage, "setup"));
     CopyDirectory(Path.Combine(release, "hosts-setup"), Path.Combine(stage, "hosts-setup"));
-    foreach (var file in new[] { "CLIENT_START.cmd", "CLIENT_SETUP.cmd" })
-        File.Copy(Path.Combine(repo, "tools", "two-pc-pilot", "client", file), Path.Combine(stage, file));
+    foreach (var file in new[] { "CLIENT_START.cmd", "CLIENT_REAL_TEST.cmd", "CLIENT_SETUP.cmd" })
+    {
+        var sourceText = File.ReadAllText(Path.Combine(repo, "tools", "two-pc-pilot", "client", file), Encoding.UTF8);
+        var windowsText = sourceText.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "\r\n");
+        File.WriteAllText(Path.Combine(stage, file), windowsText, new UTF8Encoding(false));
+    }
     var publicBytes = certificate.Export(X509ContentType.Cert);
     File.WriteAllBytes(Path.Combine(stage, "pilot-public.cer"), publicBytes);
     foreach (var required in new[] { "agent/WorkControl.Agent.exe", "setup/WorkControl.PilotClientSetup.exe", "hosts-setup/WorkControl.HostsSetup.exe" })

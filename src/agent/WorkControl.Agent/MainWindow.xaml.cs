@@ -23,6 +23,11 @@ public partial class MainWindow : Window
             Title = "WorkControl — синтетический тест";
             DescriptionText.Text = "Тестовый режим: передаются только искусственные события. Реальная активность пользователя не измеряется.";
         }
+        if (AgentProfile.IsRealPilot)
+        {
+            Title = "WorkControl — реальная активность: тест";
+            DescriptionText.Text = "РЕАЛЬНЫЙ ТЕСТ: передаются состояние активности и длительность простоя. Сбор экранов, сайтов, нажатий клавиш и содержимого ввода отсутствует. Закройте окно для остановки.";
+        }
         _store.Initialize();
         _activityOptions = ActivityOptions.Load();
         _dispatcher = new AgentEventDispatcher(_httpClient, _store);
@@ -34,6 +39,11 @@ public partial class MainWindow : Window
         _heartbeatTimer.Tick += async (_, _) => await SendControlEventAsync(isManual: false);
         Loaded += async (_, _) =>
         {
+            if (AgentProfile.IsRealPilot && MessageBox.Show("Разрешить передачу реального состояния активности и длительности простоя на тестовый сервер? Для остановки закройте окно. Содержимое ввода и экраны не собираются.", "WorkControl — реальный тест", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            {
+                Close();
+                return;
+            }
             if (HasCredential()) await SendControlEventAsync(isManual: false);
             else StatusText.Text = "Введите одноразовый код, созданный администратором. Секрет агента будет защищён Windows DPAPI.";
             _heartbeatTimer.Start();
@@ -89,7 +99,7 @@ public partial class MainWindow : Window
             var activity = AgentProfile.ReadActivity(_activityOptions);
             var activityEvent = new AgentControlEvent(
                 Guid.NewGuid(), settings.AgentId, "activity.status", DateTimeOffset.UtcNow,
-                JsonSerializer.Serialize(new { state = activity.State, idleSeconds = activity.IdleSeconds, longAbsence = activity.IsLongAbsence }));
+                JsonSerializer.Serialize(new { state = activity.State, idleSeconds = activity.IdleSeconds, longAbsence = activity.IsLongAbsence, testMode = AgentProfile.IsRealPilot ? "real" : AgentProfile.IsSyntheticPilot ? "synthetic" : "local" }));
             await _dispatcher.QueueAndSendAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret), activityEvent);
 
             var activityLabel = activity.State switch

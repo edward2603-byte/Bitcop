@@ -25,6 +25,9 @@ public sealed record AgentSettings(string ApiUrl, string AgentId, Guid? DeviceId
 
     public static void EnsureApiUrl(string apiUrl)
     {
+        if (AgentProfile.IsRealPilot && (!Uri.TryCreate(apiUrl, UriKind.Absolute, out var pilotUri) ||
+            pilotUri.Scheme != Uri.UriSchemeHttps || pilotUri.Host != "workcontrol-pilot.test" || pilotUri.Port != 27520))
+            throw new InvalidOperationException("Реальный тест разрешён только для https://workcontrol-pilot.test:27520.");
         if (!Uri.TryCreate(apiUrl, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttps && (uri.Scheme != Uri.UriSchemeHttp || !uri.IsLoopback)))
         {
