@@ -56,4 +56,8 @@ table { border-collapse: collapse; width: 100%; min-width: 1030px; font-size: 14
 .timeline-bar .timeline-marker { position: absolute; top: 0; bottom: 0; width: 2px; background: #26384c; }
 .timeline-bar .timeline-reference { position: absolute; top: 0; bottom: 0; width: 1px; background: #005ac1; }
 .timeline-detail ul { max-height: 180px; overflow-y: auto; padding-left: 18px; }
+.timeline-scroll { overflow-x: auto; padding-bottom: 5px; }
+.timeline-zoom { display: flex; align-items: center; gap: 5px; margin: 8px 0; }
+.timeline-zoom button[aria-pressed="true"] { font-weight: 700; border-color: #0788ba; }
+.timeline-intervals { max-height: 240px; overflow-y: auto; padding-left: 24px; }
 .table-card { overflow-x: auto; }

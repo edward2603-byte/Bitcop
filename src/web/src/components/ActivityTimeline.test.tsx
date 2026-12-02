@@ -9,6 +9,10 @@ it('показывает оценки, неизвестное время и от
   ], markers: [{ timeUtc: '2026-12-01T00:01:00Z', kind: 'system.lock' }] }} />);
   expect(screen.getByRole('img', { name: /Шкала/ })).toBeInTheDocument();
   expect(screen.getByTitle(/Нет данных:/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '12×' }));
+  expect(screen.getByRole('img', { name: /Шкала/ })).toHaveStyle({ width: '1200%' });
+  fireEvent.click(screen.getByText('Интервалы подробно (2)'));
+  expect(screen.getAllByText(/0 ч 1 мин 0 с/)).toHaveLength(2);
   fireEvent.click(screen.getByText('Отметки событий (1)'));
   expect(screen.getByText(/Блокировка Windows/)).toBeInTheDocument();
   expect(screen.getByText(/Отсутствие отметки не доказывает/)).toBeInTheDocument();

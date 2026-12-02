@@ -26,6 +26,7 @@ describe('защищённая панель WorkControl', () => {
     const row = screen.getByText('Тестовый Пользователь').closest('tr');
     expect(row).not.toBeNull(); expect(within(row!).getByText('Нет связи')).toBeInTheDocument(); expect(within(row!).getByText('Нет данных')).toBeInTheDocument();
     expect(screen.getByText('Неизвестно с начала дня')).toBeInTheDocument();
+    expect(screen.getByText(/Они не означают время прихода, ухода или начала работы/)).toBeInTheDocument();
     expect(within(row!).getByText('1 ч 00 мин 00 с')).toBeInTheDocument();
     expect(screen.queryByText(/ДЕМОНСТРАЦИОННЫЕ ДАННЫЕ/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Табели' })).not.toBeInTheDocument();
