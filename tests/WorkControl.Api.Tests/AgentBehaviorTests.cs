@@ -156,10 +156,37 @@ public sealed class AgentBehaviorTests
             store.SaveIdlePeriod(period, DateTimeOffset.UtcNow);
             var reopened = new LocalEventStore(path); reopened.Initialize();
             Assert.Equal(period.IdlePeriodId, reopened.GetPendingIdlePeriod()!.IdlePeriodId);
+            Assert.Throws<InvalidOperationException>(() => reopened.SaveIdlePeriod(period with { Status = "answered", Text = " ", AnsweredAtUtc = DateTimeOffset.UtcNow }, DateTimeOffset.UtcNow));
+            Assert.Equal(period.IdlePeriodId, reopened.GetPendingIdlePeriod()!.IdlePeriodId);
             var answered = period with { EndUtc = DateTimeOffset.UtcNow, ShownAtUtc = DateTimeOffset.UtcNow, AnsweredAtUtc = DateTimeOffset.UtcNow, Status = "answered", Text = "Тест" };
             reopened.SaveIdlePeriod(answered, DateTimeOffset.UtcNow);
             Assert.Null(reopened.GetPendingIdlePeriod());
             Assert.Equal(2, reopened.GetPending().Count(x => x.EventType == "idle.period"));
+        }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public void Failed_answer_write_rolls_back_state_and_preserves_pending_question()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"workcontrol-write-failure-{Guid.NewGuid():N}.db");
+        try
+        {
+            var store = new LocalEventStore(path); store.Initialize();
+            var now = DateTimeOffset.UtcNow;
+            var period = new IdlePeriod(Guid.NewGuid(), Guid.NewGuid(), "test", "real", now.AddMinutes(-6), now, true, now, null, "pending", null);
+            store.SaveIdlePeriod(period, now);
+            using (var connection = new SqliteConnection($"Data Source={path}"))
+            {
+                connection.Open(); using var command = connection.CreateCommand();
+                command.CommandText = "CREATE TRIGGER fail_queue BEFORE INSERT ON PendingEvents BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;";
+                command.ExecuteNonQuery();
+            }
+            var answered = period with { Status = "answered", Text = "Тест", AnsweredAtUtc = now.AddSeconds(1) };
+            Assert.Throws<SqliteException>(() => store.SaveIdlePeriod(answered, now.AddSeconds(1)));
+            var reopened = new LocalEventStore(path); reopened.Initialize();
+            Assert.Equal(period.IdlePeriodId, reopened.GetPendingIdlePeriod()!.IdlePeriodId);
+            Assert.Single(reopened.GetPending());
         }
         finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
     }

@@ -258,30 +258,15 @@ app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, ClaimsPrincip
     var devices = await query.Include(x => x.Employee)!.ThenInclude(x => x!.WorkGroup).Include(x => x.Events)
         .OrderBy(x => x.Employee!.DisplayName).ToListAsync(ct);
     var now = DateTimeOffset.UtcNow;
-    var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local).DateTime);
-    var selected = date ?? today;
-    if (selected > today || selected == DateOnly.MaxValue) return Results.BadRequest("Будущая дата недоступна.");
-    var localStart = selected.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
-    var localEnd = selected.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
-    if (TimeZoneInfo.Local.IsInvalidTime(localStart) || TimeZoneInfo.Local.IsAmbiguousTime(localStart) || TimeZoneInfo.Local.IsInvalidTime(localEnd) || TimeZoneInfo.Local.IsAmbiguousTime(localEnd))
-        return Results.BadRequest("Граница дня неоднозначна в часовом поясе сервера.");
-    var start = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localStart, TimeZoneInfo.Local));
-    var end = selected == today ? now : new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localEnd, TimeZoneInfo.Local));
-    var referenceMarkers = new List<TimelineMarker>();
-    foreach (var (hour, kind) in new[] { (9, "reference.start"), (13, "reference.lunch-start"), (14, "reference.lunch-end"), (18, "reference.end") })
-    {
-        var local = selected.ToDateTime(new TimeOnly(hour, 0), DateTimeKind.Unspecified);
-        if (TimeZoneInfo.Local.IsInvalidTime(local) || TimeZoneInfo.Local.IsAmbiguousTime(local)) continue;
-        var point = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, TimeZoneInfo.Local));
-        if (point >= start && point <= end) referenceMarkers.Add(new TimelineMarker(point, kind));
-    }
+    var day = ActivityDay.Create(date, now, TimeZoneInfo.Local);
+    if (day is null) return Results.BadRequest("Дата недоступна или её граница неоднозначна в часовом поясе сервера.");
     var onlineSeconds = Math.Max(1, configuration.GetValue("Presence:OnlineThresholdSeconds", 90));
     var gapSeconds = Math.Max(1, configuration.GetValue("Telemetry:MaximumSignalGapSeconds", 90));
     var rows = devices.Select(device =>
     {
-        var summary = ActivityMetrics.GetActivitySummary(device.Events, start, end, gapSeconds);
+        var summary = ActivityMetrics.GetActivitySummary(device.Events, day.Start, day.End, gapSeconds);
         var online = device.LastSeenAtUtc > now.AddSeconds(-onlineSeconds);
-        var timeline = ActivityTimeline.Build(device.Events, start, end, gapSeconds) with { ReferenceMarkers = referenceMarkers, TimeZone = TimeZoneInfo.Local.Id };
+        var timeline = ActivityTimeline.Build(device.Events, day.Start, day.End, gapSeconds) with { ReferenceMarkers = day.ReferenceMarkers, TimeZone = day.TimeZone };
         return new DashboardRow(device.Employee!.DisplayName, device.Employee.WorkGroup!.Name, device.ComputerName,
             device.LastSeenAtUtc, online ? "На связи" : "Нет связи",
             summary.ObservedSeconds, summary.ActiveSeconds, online ? ActivityMetrics.GetActivityState(device.Events, now, onlineSeconds) : "Нет данных",
@@ -290,6 +275,25 @@ app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, ClaimsPrincip
     });
     return Results.Ok(rows);
 }).RequireAuthorization();
+
+app.MapGet("/api/agent/v1/my-activity", async (DateOnly? date, ClaimsPrincipal principal,
+    WorkControlDbContext db, IConfiguration configuration, CancellationToken ct) =>
+{
+    if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var deviceId)) return Results.Unauthorized();
+    var device = await db.Devices.AsNoTracking().Include(x => x.Events)
+        .SingleOrDefaultAsync(x => x.Id == deviceId && x.Status == DeviceStatuses.Active, ct);
+    if (device is null) return Results.Forbid();
+    var now = DateTimeOffset.UtcNow;
+    var day = ActivityDay.Create(date, now, TimeZoneInfo.Local);
+    if (day is null) return Results.BadRequest("Дата недоступна или её граница неоднозначна в часовом поясе сервера.");
+    var gap = Math.Max(1, configuration.GetValue("Telemetry:MaximumSignalGapSeconds", 90));
+    var freshness = Math.Max(1, configuration.GetValue("Presence:OnlineThresholdSeconds", 90));
+    var summary = ActivityMetrics.GetActivitySummary(device.Events, day.Start, day.End, gap);
+    var online = device.LastSeenAtUtc > now.AddSeconds(-freshness);
+    var timeline = ActivityTimeline.Build(device.Events, day.Start, day.End, gap) with { ReferenceMarkers = day.ReferenceMarkers, TimeZone = day.TimeZone };
+    return Results.Ok(new { summary.ActiveSeconds, summary.IdleSeconds, summary.UnknownSeconds, summary.FirstSignalUtc, summary.LastSignalUtc,
+        ActivityState = online ? ActivityMetrics.GetActivityState(device.Events, now, freshness) : "Нет данных", Timeline = timeline });
+}).RequireAuthorization("ActiveAgent");
 
 app.MapGet("/api/admin/idle-explanations", async (WorkControlDbContext db, CancellationToken ct) =>
 {

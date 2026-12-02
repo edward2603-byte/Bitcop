@@ -23,6 +23,8 @@ public sealed class LocalEventStore(string databasePath)
 
     public void SaveIdlePeriod(IdlePeriod period, DateTimeOffset occurredAt)
     {
+        if (period.Status == "answered" && (!IdleQuestionPolicy.ValidAnswer(period.Text) || period.AnsweredAtUtc is null))
+            throw new InvalidOperationException("Ответ должен содержать текст и время сохранения.");
         using var connection = new SqliteConnection(ConnectionString);
         connection.Open();
         using var transaction = connection.BeginTransaction();

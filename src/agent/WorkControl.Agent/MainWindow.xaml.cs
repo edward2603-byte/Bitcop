@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
 using System.Windows.Controls;
+using System.Windows.Media;
+using Rectangle = System.Windows.Shapes.Rectangle;
 using Microsoft.Win32;
 
 namespace WorkControl.Agent;
@@ -26,6 +28,8 @@ public partial class MainWindow : Window
     private IdlePeriod? _idlePeriod;
     private bool _questionOpen;
     private bool _systemEnding;
+    private long _activityRequestNumber;
+    private DateTimeOffset? _lastSuccessfulSync;
     private DateTimeOffset? _lockStartedUtc;
     private DateTimeOffset? _suspendStartedUtc;
 
@@ -78,6 +82,7 @@ public partial class MainWindow : Window
             else StatusText.Text = "Введите одноразовый код, созданный администратором. Секрет агента будет защищён Windows DPAPI.";
             _heartbeatTimer.Start();
             _idleTimer.Start();
+            await RefreshMyActivityAsync();
         };
         Closing += OnClosing;
         Closed += (_, _) => { _heartbeatTimer.Stop(); _idleTimer.Stop(); _monitoring = false; SystemEvents.SessionSwitch -= OnSessionSwitch; SystemEvents.PowerModeChanged -= OnPowerModeChanged; };
@@ -141,36 +146,18 @@ public partial class MainWindow : Window
     private void ShowExplanation(IdlePeriod period)
     {
         var now = DateTimeOffset.UtcNow;
-        var shown = period with { EndUtc = period.EndUtc ?? (period.SessionId == _observationSessionId ? now : null), ShownAtUtc = now };
+        var shown = period with { EndUtc = period.EndUtc ?? (period.SessionId == _observationSessionId ? now : null), ShownAtUtc = period.ShownAtUtc ?? now };
         try { _store.SaveIdlePeriod(shown, now); _idlePeriod = shown; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { StatusText.Text = "Не удалось сохранить вопрос о неактивности."; return; }
-        var dialog = new Window { Title = "WorkControl — пояснение неактивности", Owner = this, Width = 480, Height = 290, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        var saved = false;
-        dialog.Closing += (_, e) => { if (!IdleQuestionPolicy.CanClose(saved, _systemEnding)) e.Cancel = true; };
-        var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(new TextBlock { Text = "Чем вы занимались во время отсутствия активности за компьютером? Для закрытия окна введите ответ. Ответ будет сохранён и доступен администратору.", TextWrapping = TextWrapping.Wrap });
-        var input = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 95, MaxLength = 1000, Margin = new Thickness(0, 10, 0, 10) };
-        panel.Children.Add(input);
-        var send = new Button { Content = "Сохранить ответ", MinHeight = 32, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
-        send.Click += (_, _) =>
+        var dialog = new ExplanationWindow(shown, answer =>
         {
-            var answer = input.Text.Trim();
-            if (!IdleQuestionPolicy.ValidAnswer(answer)) { MessageBox.Show(dialog, "Введите ответ, чтобы закрыть окно.", "WorkControl"); return; }
-            try
-            {
-                var answeredAt = DateTimeOffset.UtcNow;
-                var answered = shown with { Status = "answered", Text = answer, AnsweredAtUtc = answeredAt };
-                _store.SaveIdlePeriod(answered, answeredAt);
-                _idlePeriod = null;
-                saved = true;
-                dialog.Close();
-                StatusText.Text = "Ответ сохранён локально и будет отправлен при следующей связи.";
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
-            { MessageBox.Show(dialog, "Не удалось сохранить ответ. Повторите попытку.", "WorkControl"); }
-        };
-        panel.Children.Add(send);
-        dialog.Content = panel;
+            var answeredAt = DateTimeOffset.UtcNow;
+            var answered = shown with { Status = "answered", Text = answer, AnsweredAtUtc = answeredAt };
+            _store.SaveIdlePeriod(answered, answeredAt);
+            _idlePeriod = null;
+            StatusText.Text = "Ответ сохранён локально и будет отправлен при следующей связи.";
+            return true;
+        }, () => _systemEnding) { Owner = this };
         dialog.ShowDialog();
     }
 
@@ -196,6 +183,8 @@ public partial class MainWindow : Window
             await _dispatcher.FlushAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret));
             savedLocally = false;
             if (_deliveryUnavailable) { _deliveryUnavailable = false; QueueMarker("delivery.restored"); await _dispatcher.FlushAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret)); }
+            _lastSuccessfulSync = DateTimeOffset.Now;
+            await RefreshMyActivityAsync();
 
             var activityLabel = activity.State switch
             {
@@ -212,13 +201,76 @@ public partial class MainWindow : Window
         {
             if (savedLocally && !_deliveryUnavailable && (error is TaskCanceledException || error is HttpRequestException { StatusCode: null })) { _deliveryUnavailable = true; QueueMarker("delivery.unavailable"); }
             StatusText.Text = savedLocally ? $"Доставка не завершена. Событие сохранено локально: {error.Message}" : $"Не удалось завершить операцию: {error.Message}";
+            var pendingMessage = "Состояние локальной очереди неизвестно.";
+            try { pendingMessage = $"Есть несинхронизированные события: {_store.GetPending().Count}."; }
+            catch (Exception queueError) when (queueError is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { }
+            SyncText.Text = $"Сервер недоступен или доставка не завершена. {pendingMessage} Последняя синхронизация: {_lastSuccessfulSync?.ToString("dd.MM.yyyy HH:mm:ss") ?? "нет данных"}. Сводка может устареть.";
             if (isManual) MessageBox.Show(StatusText.Text, "WorkControl", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _isSending = false; }
     }
 
+    private async void HistoryDate_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        SummaryText.Text = "Загрузка выбранного дня…";
+        SegmentsList.ItemsSource = null;
+        TimelineCanvas.Children.Clear();
+        if (_monitoring) await RefreshMyActivityAsync();
+    }
+
+    private async void Today_Click(object sender, RoutedEventArgs e)
+    {
+        HistoryDate.SelectedDate = null;
+        await RefreshMyActivityAsync();
+    }
+
+    private async Task RefreshMyActivityAsync()
+    {
+        var requestNumber = ++_activityRequestNumber;
+        try
+        {
+            var settings = AgentSettings.Load();
+            var secret = _credentialStore.Load();
+            if (!settings.KeyId.HasValue || string.IsNullOrEmpty(secret)) { SyncText.Text = "Подключите этот компьютер и дождитесь одобрения администратора."; return; }
+            var selected = HistoryDate.SelectedDate is { } date ? DateOnly.FromDateTime(date) : (DateOnly?)null;
+            var data = await MyActivityClient.LoadAsync(_httpClient, settings.ApiUrl, new(settings.KeyId.Value, secret), selected);
+            if (requestNumber != _activityRequestNumber) return;
+            var pending = _store.GetPending().Count;
+            SyncText.Text = $"Серверная сводка. Ожидают отправки: {pending}. Последняя синхронизация: {_lastSuccessfulSync?.ToString("dd.MM.yyyy HH:mm:ss") ?? "нет данных"}." + (pending > 0 ? " Есть несинхронизированные события; сводка неполная." : "");
+            var zone = data.Timeline.TimeZone is { Length: > 0 } id ? TimeZoneInfo.FindSystemTimeZoneById(id) : TimeZoneInfo.Utc;
+            string Stamp(DateTimeOffset? value) => value.HasValue ? TimeZoneInfo.ConvertTime(value.Value, zone).ToString("dd.MM.yyyy HH:mm:ss") : "нет данных";
+            static string Duration(long seconds) => $"{seconds / 3600} ч {(seconds % 3600) / 60:00} мин {seconds % 60:00} с";
+            static string Label(string kind) => kind switch { "active" => "Активность", "idle" => "Неактивность", _ => "Нет данных" };
+            SummaryText.Text = $"Текущее состояние: {data.ActivityState}\nАктивность за компьютером: {Duration(data.ActiveSeconds)}\nНеактивность: {Duration(data.IdleSeconds)}\nНет данных: {Duration(data.UnknownSeconds)}\nПервый сигнал: {Stamp(data.FirstSignalUtc)}; последний сигнал: {Stamp(data.LastSignalUtc)}";
+            ZoneText.Text = $"Часовой пояс сервера: {zone.Id}. Времена сигналов и интервалы — технические оценки.";
+            var segments = data.Timeline.Segments;
+            SegmentsList.ItemsSource = segments.Select(x => $"{Stamp(x.StartUtc)} — {Stamp(x.EndUtc)} · {Label(x.Kind)} · {Duration((long)(x.EndUtc - x.StartUtc).TotalSeconds)}").ToList();
+            TimelineCanvas.Children.Clear();
+            var total = (data.Timeline.EndUtc - data.Timeline.StartUtc).TotalSeconds;
+            if (total > 0) foreach (var segment in segments)
+            {
+                var rectangle = new Rectangle { Width = Math.Max(0, 720 * (segment.EndUtc - segment.StartUtc).TotalSeconds / total), Height = 28,
+                    Fill = segment.Kind switch { "active" => Brushes.ForestGreen, "idle" => Brushes.Goldenrod, _ => Brushes.LightGray },
+                    ToolTip = $"{Stamp(segment.StartUtc)} — {Stamp(segment.EndUtc)}: {Label(segment.Kind)}" };
+                Canvas.SetLeft(rectangle, 720 * (segment.StartUtc - data.Timeline.StartUtc).TotalSeconds / total);
+                TimelineCanvas.Children.Add(rectangle);
+            }
+            if (total > 0) foreach (var marker in data.Timeline.ReferenceMarkers ?? [])
+            {
+                var line = new Rectangle { Width = 2, Height = 34, Fill = Brushes.RoyalBlue, ToolTip = $"Справочная отметка: {Stamp(marker.TimeUtc)}" };
+                Canvas.SetLeft(line, 720 * (marker.TimeUtc - data.Timeline.StartUtc).TotalSeconds / total);
+                TimelineCanvas.Children.Add(line);
+            }
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or JsonException or TimeZoneNotFoundException or InvalidTimeZoneException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            if (requestNumber == _activityRequestNumber) SyncText.Text = $"Сводка недоступна или устарела. Проверьте соединение и одобрение устройства. Последняя синхронизация: {_lastSuccessfulSync?.ToString("dd.MM.yyyy HH:mm:ss") ?? "нет данных"}.";
+        }
+    }
+
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (_systemEnding) return;
         if (_allowClose || !_monitoring) return;
         e.Cancel = true;
         _heartbeatTimer.Stop();

@@ -64,6 +64,13 @@ public sealed class ApiFlowTests : IAsyncLifetime
         enrolledResponse.EnsureSuccessStatusCode();
         var enrolled = await enrolledResponse.Content.ReadFromJsonAsync<EnrollAgentResponse>();
         Assert.NotNull(enrolled); Assert.Equal(DeviceStatuses.Pending, enrolled.Status);
+        async Task<HttpResponseMessage> MyActivity(Guid key, string secret, string query = "")
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/agent/v1/my-activity" + query);
+            request.Headers.Authorization = new AuthenticationHeaderValue("WorkControl", $"{key}.{secret}");
+            return await _client.SendAsync(request);
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await MyActivity(enrolled.KeyId, enrolled.Secret)).StatusCode);
         var pending = await _client.GetFromJsonAsync<List<PendingDeviceResponse>>("/api/admin/devices/pending");
         Assert.Contains(pending!, device => device.DeviceId == enrolled.DeviceId && device.ComputerName == "INTEGRATION-PC");
         var employees = await _client.GetFromJsonAsync<List<EmployeeOptionResponse>>("/api/admin/employees");
@@ -104,9 +111,46 @@ public sealed class ApiFlowTests : IAsyncLifetime
         Assert.Equal("INTEGRATION-PC", Assert.Single(rows!).Computer);
         Assert.NotNull(Assert.Single(rows!).Timeline);
         Assert.All(Assert.Single(rows!).Timeline.Segments, segment => Assert.Equal("unknown", segment.Kind));
+        var foreignDeviceId = Guid.NewGuid();
+        using (var foreignScope = _factory!.Services.CreateScope())
+        {
+            var db = foreignScope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+            db.Devices.Add(new Device { Id = foreignDeviceId, AgentId = "other-test-agent", ComputerName = "OTHER-PC", Status = DeviceStatuses.Active });
+            var foreignTime = DateTimeOffset.UtcNow.AddDays(-1);
+            foreach (var time in new[] { foreignTime, foreignTime.AddSeconds(30) })
+                db.AgentEvents.Add(new AgentEvent { Id = Guid.NewGuid(), DeviceId = foreignDeviceId, EventId = Guid.NewGuid(), EventType = "activity.status", OccurredAtUtc = time, ReceivedAtUtc = time, PayloadJson = "{\"state\":\"active\",\"idleSeconds\":0}" });
+            await db.SaveChangesAsync();
+        }
+        var selfResponse = await MyActivity(enrolled.KeyId, enrolled.Secret, $"?date={DateOnly.FromDateTime(DateTime.Now.AddDays(-1)):yyyy-MM-dd}&deviceId={foreignDeviceId}");
+        selfResponse.EnsureSuccessStatusCode();
+        var self = await selfResponse.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.False(self.TryGetProperty("employee", out _));
+        Assert.False(self.TryGetProperty("group", out _));
         var historicalDate = DateOnly.FromDateTime(DateTime.Now.AddDays(-1));
         var history = await _client.GetFromJsonAsync<List<DashboardRow>>($"/api/dashboard?date={historicalDate:yyyy-MM-dd}");
         Assert.NotNull(Assert.Single(history!).Timeline);
+        Assert.Equal(Assert.Single(history!).ActiveSeconds, self.GetProperty("activeSeconds").GetInt64());
+        Assert.Equal(Assert.Single(history!).IdleSeconds, self.GetProperty("idleSeconds").GetInt64());
+        Assert.Equal(Assert.Single(history!).UnknownSeconds, self.GetProperty("unknownSeconds").GetInt64());
+        Assert.Equal(Assert.Single(history!).Timeline.Segments.Count, self.GetProperty("timeline").GetProperty("segments").GetArrayLength());
+        var ownSegments = self.GetProperty("timeline").GetProperty("segments").EnumerateArray().ToArray();
+        for (var i = 0; i < ownSegments.Length; i++)
+        {
+            var expected = Assert.Single(history!).Timeline.Segments[i];
+            Assert.Equal(expected.StartUtc, ownSegments[i].GetProperty("startUtc").GetDateTimeOffset());
+            Assert.Equal(expected.EndUtc, ownSegments[i].GetProperty("endUtc").GetDateTimeOffset());
+            Assert.Equal(expected.Kind, ownSegments[i].GetProperty("kind").GetString());
+        }
+        using (var suspendedScope = _factory!.Services.CreateScope())
+        {
+            var db = suspendedScope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+            var device = await db.Devices.SingleAsync(x => x.Id == enrolled.DeviceId);
+            device.Status = DeviceStatuses.Suspended;
+            await db.SaveChangesAsync();
+            Assert.Equal(HttpStatusCode.Unauthorized, (await MyActivity(enrolled.KeyId, enrolled.Secret)).StatusCode);
+            device.Status = DeviceStatuses.Active;
+            await db.SaveChangesAsync();
+        }
         var futureDate = DateOnly.FromDateTime(DateTime.Now.AddDays(1));
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync($"/api/dashboard?date={futureDate:yyyy-MM-dd}")).StatusCode);
         var explanation = new AgentEventRequest(Guid.NewGuid(), "idle.explanation", DateTimeOffset.UtcNow, "{\"text\":\"Тестовый ответ\"}");
@@ -135,6 +179,7 @@ public sealed class ApiFlowTests : IAsyncLifetime
         Assert.True((await SendAgentEventAsync(rotated!.KeyId, rotated.Secret, rotatedEvent)).IsSuccessStatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await PostCsrfAsync($"/api/admin/devices/{enrolled.DeviceId}/revoke")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await MyActivity(rotated.KeyId, rotated.Secret)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await SendAgentEventAsync(rotated.KeyId, rotated.Secret, activityEvent with { EventId = Guid.NewGuid() })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.PostAsJsonAsync("/api/telemetry/events", activityEvent)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.PostAsJsonAsync("/api/devices/register", new { })).StatusCode);
