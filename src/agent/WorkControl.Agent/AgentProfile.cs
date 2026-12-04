@@ -9,7 +9,7 @@ public static class AgentProfile
     {
         get
         {
-            var real = string.Equals(Environment.GetEnvironmentVariable("WORKCONTROL_REAL_PILOT"), "1", StringComparison.Ordinal);
+            var real = string.Equals(Environment.GetEnvironmentVariable("WORKCONTROL_REAL_PILOT"), "1", StringComparison.Ordinal) || Environment.GetCommandLineArgs().Contains("--real-pilot", StringComparer.Ordinal);
             if (real && IsSyntheticPilot) throw new InvalidOperationException("Нельзя одновременно включить оба тестовых режима.");
             return real;
         }

@@ -45,8 +45,18 @@ public sealed class WorkGroup
     public Guid Id { get; set; }
     public Guid OrganizationId { get; set; }
     public required string Name { get; set; }
+    public Guid? DepartmentId { get; set; }
+    public Department? Department { get; set; }
     public Organization? Organization { get; set; }
     public ICollection<Employee> Employees { get; } = new List<Employee>();
+}
+
+public sealed class Department
+{
+    public Guid Id { get; set; }
+    public Guid OrganizationId { get; set; }
+    public required string Name { get; set; }
+    public Organization? Organization { get; set; }
 }
 
 public sealed class Employee
@@ -54,6 +64,12 @@ public sealed class Employee
     public Guid Id { get; set; }
     public Guid WorkGroupId { get; set; }
     public required string DisplayName { get; set; }
+    public string? LastName { get; set; }
+    public string? FirstName { get; set; }
+    public string? MiddleName { get; set; }
+    public string? JobTitle { get; set; }
+    public string? Phone { get; set; }
+    public string? Email { get; set; }
     public bool IsArchived { get; set; }
     public WorkGroup? WorkGroup { get; set; }
     public ICollection<Device> Devices { get; } = new List<Device>();
@@ -80,6 +96,7 @@ public sealed class DeviceEnrollment
     public DateTimeOffset ExpiresAtUtc { get; set; }
     public DateTimeOffset? UsedAtUtc { get; set; }
     public Guid CreatedByUserId { get; set; }
+    public Guid? EmployeeId { get; set; }
 }
 
 public sealed class AgentCredential

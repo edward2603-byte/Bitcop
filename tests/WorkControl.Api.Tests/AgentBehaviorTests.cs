@@ -104,7 +104,7 @@ public sealed class AgentBehaviorTests
 
             var restored = new LocalEventStore(databasePath); restored.Initialize();
             var requests = new List<HttpRequestMessage>();
-            var online = new AgentEventDispatcher(new HttpClient(new StubHttpHandler(request => { requests.Add(request); return new HttpResponseMessage(HttpStatusCode.OK); })), restored);
+            var online = new AgentEventDispatcher(new HttpClient(new StubHttpHandler(request => { requests.Add(request); return Acknowledge(request); })), restored);
             await online.FlushAsync("http://127.0.0.1:5080", credential);
             Assert.Empty(restored.GetPending());
             var sent = Assert.Single(requests);
@@ -118,6 +118,57 @@ public sealed class AgentBehaviorTests
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(responseFactory(request));
+    }
+
+    private static HttpResponseMessage Acknowledge(HttpRequestMessage request)
+    {
+        using var payload = System.Text.Json.JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+        var id = payload.RootElement.GetProperty("eventId").GetGuid();
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = System.Net.Http.Json.JsonContent.Create(new { eventId = id, duplicate = false, receivedAtUtc = DateTimeOffset.UtcNow }) };
+    }
+
+    [Fact]
+    public async Task WrongReceiptDoesNotDeleteQueuedEvent()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"workcontrol-receipt-{Guid.NewGuid():N}.db");
+        try
+        {
+            var store = new LocalEventStore(path); store.Initialize();
+            var item = new AgentControlEvent(Guid.NewGuid(), "test", "activity.status", DateTimeOffset.UtcNow, "{}");
+            store.Enqueue(item);
+            var client = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = System.Net.Http.Json.JsonContent.Create(new { eventId = Guid.NewGuid(), duplicate = false, receivedAtUtc = DateTimeOffset.UtcNow }) }));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => new AgentEventDispatcher(client, store).FlushAsync("http://localhost:5080", new AgentCredential(Guid.NewGuid(), "secret")));
+            Assert.Equal(item.EventId, Assert.Single(store.GetPending()).EventId);
+        }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task AnswerIsRetainedOfflineAndRemovedAfterConfirmedDelivery()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"workcontrol-answer-{Guid.NewGuid():N}.db");
+        try
+        {
+            var store = new LocalEventStore(path); store.Initialize();
+            var now = DateTimeOffset.UtcNow;
+            var period = new IdlePeriod(Guid.NewGuid(), Guid.NewGuid(), "test", "real", now.AddMinutes(-6), now, true, now, now, "answered", "Тестовое пояснение");
+            store.SaveIdlePeriod(period, now);
+            using (var connection = new SqliteConnection($"Data Source={path}"))
+            {
+                connection.Open(); using var command = connection.CreateCommand();
+                command.CommandText = "SELECT COUNT(*) FROM IdlePeriods WHERE Status='answered';";
+                Assert.Equal(1L, command.ExecuteScalar());
+            }
+            var reopened = new LocalEventStore(path); reopened.Initialize();
+            Assert.Single(reopened.GetPending());
+            using var client = new HttpClient(new StubHttpHandler(Acknowledge));
+            await new AgentEventDispatcher(client, reopened).FlushAsync("http://localhost:5080", new AgentCredential(Guid.NewGuid(), "secret"));
+            Assert.Empty(reopened.GetPending());
+            using var check = new SqliteConnection($"Data Source={path}"); check.Open(); using var sql = check.CreateCommand();
+            sql.CommandText = "SELECT COUNT(*) FROM IdlePeriods WHERE Status='answered';";
+            Assert.Equal(0L, sql.ExecuteScalar());
+        }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
     }
 
     [Theory]
@@ -137,7 +188,7 @@ public sealed class AgentBehaviorTests
             var pending = Assert.Single(reopened.GetPending());
             Assert.Equal(eventType, pending.EventType);
             Assert.Equal(payload, pending.PayloadJson);
-            var delivered = new AgentEventDispatcher(new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK))), reopened);
+            var delivered = new AgentEventDispatcher(new HttpClient(new StubHttpHandler(Acknowledge)), reopened);
             await delivered.FlushAsync("http://localhost:5080", credential);
             Assert.Empty(reopened.GetPending());
         }

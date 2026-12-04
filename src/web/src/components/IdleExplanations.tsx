@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 type Explanation = { eventId: string; occurredAtUtc: string; employee: string; computer: string; text: string | null; status?: string; startUtc?: string | null; endUtc?: string | null; approximate?: boolean };
 
@@ -7,21 +7,29 @@ function periodLabel(row: Explanation): string {
   const start = new Date(row.startUtc); const end = new Date(row.endUtc);
   const seconds = Math.floor((end.getTime() - start.getTime()) / 1000);
   if (!Number.isFinite(seconds) || seconds < 0) return 'Границы периода не определены';
-  return `${row.approximate ? 'Примерно: ' : ''}${start.toLocaleString('ru-RU')} – ${end.toLocaleString('ru-RU')}, ${Math.floor(seconds / 60)} мин ${seconds % 60} с`;
+  const format = (date: Date) => date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return `${format(start)}–${format(end)}`;
 }
 
-export function IdleExplanations() {
+export function IdleExplanations({ employeeId }: { employeeId: string }) {
   const [rows, setRows] = useState<Explanation[]>([]);
   const [message, setMessage] = useState('');
-  async function load() {
-    setMessage('Загрузка…');
-    try {
-      const response = await fetch('/api/admin/idle-explanations', { credentials: 'include' });
-      if (!response.ok) throw new Error();
-      const result = await response.json() as Explanation[];
-      setRows(result);
-      setMessage(result.length ? 'Показаны последние ответы (не более 500).' : 'Ответов пока нет.');
-    } catch { setRows([]); setMessage('Не удалось загрузить ответы.'); }
-  }
-  return <section className="admin-card"><div className="table-heading"><h2>Пояснения неактивности</h2><button onClick={() => void load()}>Загрузить сводку</button></div><p className="admin-message">{message || 'Доступно только администратору.'}</p>{rows.map(row => <div className="admin-message" key={row.eventId}><b>{row.employee} — {row.computer}</b> · {new Date(row.occurredAtUtc).toLocaleString('ru-RU')}<p>{periodLabel(row)}</p><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{row.status === 'pending' ? 'Ожидает ответа' : row.status === 'dismissed' ? 'Без ответа' : row.text}</p></div>)}</section>;
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let active = true; let sequence = 0;
+    async function load() {
+      const request = ++sequence;
+      try {
+        const response = await fetch(`/api/admin/idle-explanations?employeeId=${encodeURIComponent(employeeId)}`, { credentials: 'include' });
+        if (!response.ok) throw new Error();
+        const result = await response.json() as Explanation[];
+        if (active && request === sequence) { setRows(result); setMessage(result.length ? '' : 'Ответов пока нет.'); }
+      } catch { if (active && request === sequence) setMessage('Не удалось обновить ответы.'); }
+    }
+    void load();
+    const timer = window.setInterval(() => void load(), 10_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [open, employeeId]);
+  return <details onToggle={event => setOpen(event.currentTarget.open)}><summary>Пояснения неактивности</summary>{message && <p className="admin-message" role="status">{message}</p>}{rows.map(row => <div className="admin-message" key={row.eventId}><p>{periodLabel(row)}</p><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{row.status === 'pending' ? 'Ожидает ответа' : row.status === 'dismissed' ? 'Без ответа' : row.text}</p></div>)}</details>;
 }

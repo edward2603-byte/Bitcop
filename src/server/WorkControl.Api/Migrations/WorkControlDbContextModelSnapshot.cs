@@ -368,6 +368,8 @@ namespace WorkControl.Api.Migrations
                     b.Property<Guid>("CreatedByUserId")
                         .HasColumnType("TEXT");
 
+                      b.Property<Guid?>("EmployeeId").HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset>("ExpiresAtUtc")
                         .HasColumnType("TEXT");
 
@@ -382,6 +384,16 @@ namespace WorkControl.Api.Migrations
                     b.ToTable("DeviceEnrollments", (string)null);
                 });
 
+            modelBuilder.Entity("WorkControl.Api.Domain.Department", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(256).HasColumnType("TEXT");
+                    b.Property<Guid>("OrganizationId").HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("OrganizationId");
+                    b.ToTable("Departments", (string)null);
+                });
+
             modelBuilder.Entity("WorkControl.Api.Domain.Employee", b =>
                 {
                     b.Property<Guid>("Id")
@@ -392,6 +404,13 @@ namespace WorkControl.Api.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("LastName").HasMaxLength(80).HasColumnType("TEXT");
+                    b.Property<string>("FirstName").HasMaxLength(80).HasColumnType("TEXT");
+                    b.Property<string>("MiddleName").HasMaxLength(80).HasColumnType("TEXT");
+                    b.Property<string>("JobTitle").HasMaxLength(256).HasColumnType("TEXT");
+                    b.Property<string>("Phone").HasMaxLength(64).HasColumnType("TEXT");
+                    b.Property<string>("Email").HasMaxLength(256).HasColumnType("TEXT");
 
                     b.Property<bool>("IsArchived")
                         .HasColumnType("INTEGER");
@@ -458,9 +477,12 @@ namespace WorkControl.Api.Migrations
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("DepartmentId").HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrganizationId");
+                    b.HasIndex("DepartmentId");
 
                     b.ToTable("WorkGroups", (string)null);
                 });
@@ -548,6 +570,12 @@ namespace WorkControl.Api.Migrations
                     b.Navigation("Employee");
                 });
 
+            modelBuilder.Entity("WorkControl.Api.Domain.Department", b =>
+                {
+                    b.HasOne("WorkControl.Api.Domain.Organization", "Organization").WithMany().HasForeignKey("OrganizationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Organization");
+                });
+
             modelBuilder.Entity("WorkControl.Api.Domain.Employee", b =>
                 {
                     b.HasOne("WorkControl.Api.Domain.WorkGroup", "WorkGroup")
@@ -580,6 +608,8 @@ namespace WorkControl.Api.Migrations
 
             modelBuilder.Entity("WorkControl.Api.Domain.WorkGroup", b =>
                 {
+                    b.HasOne("WorkControl.Api.Domain.Department", "Department").WithMany().HasForeignKey("DepartmentId").OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("Department");
                     b.HasOne("WorkControl.Api.Domain.Organization", "Organization")
                         .WithMany("Groups")
                         .HasForeignKey("OrganizationId")

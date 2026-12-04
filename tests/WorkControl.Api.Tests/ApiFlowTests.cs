@@ -108,9 +108,9 @@ public sealed class ApiFlowTests : IAsyncLifetime
             Assert.DoesNotContain(await db.AuditEvents.Select(x => x.Details).ToListAsync(), x => x?.Contains(enrolled.Secret) == true);
         }
         var rows = await _client.GetFromJsonAsync<List<DashboardRow>>("/api/dashboard");
-        Assert.Equal("INTEGRATION-PC", Assert.Single(rows!).Computer);
-        Assert.NotNull(Assert.Single(rows!).Timeline);
-        Assert.All(Assert.Single(rows!).Timeline.Segments, segment => Assert.Equal("unknown", segment.Kind));
+        Assert.Equal("INTEGRATION-PC", Assert.Single(rows!, row => row.HasDevice).Computer);
+        Assert.NotNull(Assert.Single(rows!, row => row.HasDevice).Timeline);
+        Assert.All(Assert.Single(rows!, row => row.HasDevice).Timeline.Segments, segment => Assert.Equal("unknown", segment.Kind));
         var foreignDeviceId = Guid.NewGuid();
         using (var foreignScope = _factory!.Services.CreateScope())
         {
@@ -128,15 +128,15 @@ public sealed class ApiFlowTests : IAsyncLifetime
         Assert.False(self.TryGetProperty("group", out _));
         var historicalDate = DateOnly.FromDateTime(DateTime.Now.AddDays(-1));
         var history = await _client.GetFromJsonAsync<List<DashboardRow>>($"/api/dashboard?date={historicalDate:yyyy-MM-dd}");
-        Assert.NotNull(Assert.Single(history!).Timeline);
-        Assert.Equal(Assert.Single(history!).ActiveSeconds, self.GetProperty("activeSeconds").GetInt64());
-        Assert.Equal(Assert.Single(history!).IdleSeconds, self.GetProperty("idleSeconds").GetInt64());
-        Assert.Equal(Assert.Single(history!).UnknownSeconds, self.GetProperty("unknownSeconds").GetInt64());
-        Assert.Equal(Assert.Single(history!).Timeline.Segments.Count, self.GetProperty("timeline").GetProperty("segments").GetArrayLength());
+        Assert.NotNull(Assert.Single(history!, row => row.HasDevice).Timeline);
+        Assert.Equal(Assert.Single(history!, row => row.HasDevice).ActiveSeconds, self.GetProperty("activeSeconds").GetInt64());
+        Assert.Equal(Assert.Single(history!, row => row.HasDevice).IdleSeconds, self.GetProperty("idleSeconds").GetInt64());
+        Assert.Equal(Assert.Single(history!, row => row.HasDevice).UnknownSeconds, self.GetProperty("unknownSeconds").GetInt64());
+        Assert.Equal(Assert.Single(history!, row => row.HasDevice).Timeline.Segments.Count, self.GetProperty("timeline").GetProperty("segments").GetArrayLength());
         var ownSegments = self.GetProperty("timeline").GetProperty("segments").EnumerateArray().ToArray();
         for (var i = 0; i < ownSegments.Length; i++)
         {
-            var expected = Assert.Single(history!).Timeline.Segments[i];
+            var expected = Assert.Single(history!, row => row.HasDevice).Timeline.Segments[i];
             Assert.Equal(expected.StartUtc, ownSegments[i].GetProperty("startUtc").GetDateTimeOffset());
             Assert.Equal(expected.EndUtc, ownSegments[i].GetProperty("endUtc").GetDateTimeOffset());
             Assert.Equal(expected.Kind, ownSegments[i].GetProperty("kind").GetString());
@@ -207,6 +207,147 @@ public sealed class ApiFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Admin_can_create_employee_in_existing_group_with_csrf()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client!.GetAsync("/api/admin/work-groups")).StatusCode);
+        await LoginAsync("admin@test.local", Password);
+        var groups = await _client.GetFromJsonAsync<List<WorkGroupOptionResponse>>("/api/admin/work-groups");
+        var group = Assert.Single(groups!);
+        var input = new CreateEmployeeRequest("Тестов", "Тест", "Тестович", "Тестовое подразделение", "Тестовая группа", "Специалист", "+70000000000", "test@example.test");
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/admin/employees", input)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostCsrfAsync("/api/admin/employees", input with { LastName = "   " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostCsrfAsync("/api/admin/employees", input with { MiddleName = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostCsrfAsync("/api/admin/employees", input with { Department = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostCsrfAsync("/api/admin/employees", input with { Group = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostCsrfAsync("/api/admin/employees", input with { JobTitle = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostCsrfAsync("/api/admin/employees", input with { FirstName = new string('x', 81) })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostCsrfAsync("/api/admin/employees", input with { Email = "не-почта" })).StatusCode);
+        var response = await PostCsrfAsync("/api/admin/employees", input);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<EmployeeOptionResponse>();
+        Assert.NotNull(created); Assert.Equal("Тестов Тест Тестович", created.DisplayName); Assert.Equal("Тестовая группа", created.Group);
+        var employees = await _client.GetFromJsonAsync<List<EmployeeOptionResponse>>("/api/admin/employees");
+        Assert.Contains(employees!, item => item.Id == created.Id);
+        var second = await PostCsrfAsync("/api/admin/employees", input with { LastName = "Другой", Department = "ТЕСТОВОЕ ПОДРАЗДЕЛЕНИЕ", Group = "ТЕСТОВАЯ ГРУППА", Phone = null, Email = null });
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        var beforeApproval = await _client.GetFromJsonAsync<List<DashboardRow>>("/api/dashboard");
+        var unassigned = Assert.Single(beforeApproval!, row => row.Employee == created.DisplayName);
+        Assert.False(unassigned.HasDevice);
+        Assert.Null(unassigned.ActiveSeconds);
+        Assert.Null(unassigned.UnknownSeconds);
+        Assert.Null(unassigned.Timeline);
+        var structure = await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/admin/organization-structure");
+        var department = Assert.Single(structure!);
+        Assert.Equal(input.Department, department.GetProperty("name").GetString());
+        Assert.Equal(input.Group, Assert.Single(department.GetProperty("groups").EnumerateArray()).GetString());
+        var enrollment = await (await PostCsrfAsync("/api/admin/enrollments")).Content.ReadFromJsonAsync<CreateEnrollmentResponse>();
+        Assert.NotNull(enrollment);
+        var enrolled = await (await _client.PostAsJsonAsync("/api/agent/v1/enroll", new EnrollAgentRequest(enrollment.Code, "NEW-EMPLOYEE-PC"))).Content.ReadFromJsonAsync<EnrollAgentResponse>();
+        Assert.NotNull(enrolled);
+        Assert.Equal(HttpStatusCode.NoContent, (await PostCsrfAsync($"/api/admin/devices/{enrolled.DeviceId}/approve", new ApproveDeviceRequest(created.Id))).StatusCode);
+        var afterApproval = await _client.GetFromJsonAsync<List<DashboardRow>>("/api/dashboard");
+        Assert.Single(afterApproval!, row => row.Employee == created.DisplayName && row.HasDevice && row.Computer == "NEW-EMPLOYEE-PC");
+        Assert.DoesNotContain(afterApproval!, row => row.Employee == created.DisplayName && !row.HasDevice);
+        using var scope = _factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+        Assert.True(await db.Employees.AnyAsync(item => item.Id == created.Id && item.LastName == input.LastName && item.FirstName == input.FirstName && item.MiddleName == input.MiddleName && item.JobTitle == input.JobTitle && item.Phone == input.Phone && item.Email == input.Email && item.WorkGroup!.Name == input.Group && item.WorkGroup.Department!.Name == input.Department));
+        Assert.Equal(1, await db.Departments.CountAsync(item => item.Name == input.Department));
+        Assert.Equal(1, await db.WorkGroups.CountAsync(item => item.Name == input.Group));
+        Assert.True(await db.Devices.AnyAsync(item => item.Id == enrolled.DeviceId && item.EmployeeId == created.Id));
+        Assert.True(await db.AuditEvents.AnyAsync(item => item.Action == "employee.created" && item.Details == null));
+    }
+
+    [Fact]
+    public async Task Employee_edit_enrollment_binding_and_archival_preserve_history_and_revoke_access()
+    {
+        await LoginAsync("admin@test.local", Password);
+        var input = new CreateEmployeeRequest("Тестов", "Тест", "Тестович", "Отдел", "Группа", "Специалист", null, null);
+        var employee = await (await PostCsrfAsync("/api/admin/employees", input)).Content.ReadFromJsonAsync<EmployeeOptionResponse>();
+        Assert.NotNull(employee);
+        var other = await (await PostCsrfAsync("/api/admin/employees", input with { LastName = "Другой" })).Content.ReadFromJsonAsync<EmployeeOptionResponse>();
+        Assert.NotNull(other);
+        Assert.Equal(HttpStatusCode.Conflict, (await PostCsrfAsync($"/api/admin/employees/{employee.Id}", input with { Group = "Другая группа" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await PostCsrfAsync($"/api/admin/employees/{employee.Id}", input with { Department = "Другой отдел" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostCsrfAsync($"/api/admin/employees/{employee.Id}", input with { JobTitle = "Новая должность" })).StatusCode);
+        var details = await _client!.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/admin/employees/{employee.Id}");
+        Assert.Equal("Новая должность", details.GetProperty("jobTitle").GetString());
+        var enrollment = await (await PostCsrfAsync($"/api/admin/employees/{employee.Id}/enrollment")).Content.ReadFromJsonAsync<CreateEnrollmentResponse>();
+        Assert.NotNull(enrollment);
+        var device = await (await _client.PostAsJsonAsync("/api/agent/v1/enroll", new EnrollAgentRequest(enrollment.Code, "BOUND-PC"))).Content.ReadFromJsonAsync<EnrollAgentResponse>();
+        Assert.NotNull(device);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostCsrfAsync($"/api/admin/devices/{device.DeviceId}/approve", new ApproveDeviceRequest(other.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PostCsrfAsync($"/api/admin/devices/{device.DeviceId}/approve", new ApproveDeviceRequest(employee.Id))).StatusCode);
+        using (var historyScope = _factory!.Services.CreateScope())
+        {
+            var historyDb = historyScope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+            historyDb.AgentEvents.Add(new AgentEvent { Id = Guid.NewGuid(), DeviceId = device.DeviceId, EventId = Guid.NewGuid(), EventType = "activity.status", OccurredAtUtc = DateTimeOffset.UtcNow, ReceivedAtUtc = DateTimeOffset.UtcNow, PayloadJson = "{\"state\":\"active\",\"idleSeconds\":0}" });
+            await historyDb.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await PostCsrfAsync($"/api/admin/employees/{employee.Id}", input with { Group = "Другая группа" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PostCsrfAsync($"/api/admin/employees/{employee.Id}/archive")).StatusCode);
+        var archive = await _client.GetFromJsonAsync<List<DashboardRow>>("/api/dashboard?archived=true");
+        Assert.Contains(archive!, row => row.EmployeeId == employee.Id && row.Computer == "BOUND-PC" && row.Timeline!.Segments.Count > 0);
+        using var scope = _factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+        Assert.True(await db.Employees.AnyAsync(x => x.Id == employee.Id && x.IsArchived));
+        Assert.True(await db.Devices.AnyAsync(x => x.Id == device.DeviceId && x.EmployeeId == employee.Id && x.Status == DeviceStatuses.Revoked));
+        Assert.False(await db.AgentCredentials.AnyAsync(x => x.DeviceId == device.DeviceId && x.RevokedAtUtc == null));
+        Assert.True(await db.AgentEvents.AnyAsync(x => x.DeviceId == device.DeviceId));
+    }
+
+    [Fact]
+    public async Task Employee_deletion_requires_confirmation_and_removes_only_their_data()
+    {
+        var deviceId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        using (var scope = _factory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+            var groupId = await db.Employees.Where(x => x.Id == _employeeId).Select(x => x.WorkGroupId).SingleAsync();
+            db.Employees.Add(new Employee { Id = otherId, WorkGroupId = groupId, DisplayName = "Другой сотрудник" });
+            db.Devices.Add(new Device { Id = deviceId, EmployeeId = _employeeId, AgentId = "delete-test", ComputerName = "DELETE-PC", Status = DeviceStatuses.Active });
+            db.AgentEvents.Add(new AgentEvent { Id = Guid.NewGuid(), DeviceId = deviceId, EventId = Guid.NewGuid(), EventType = "idle.explanation", OccurredAtUtc = DateTimeOffset.UtcNow, ReceivedAtUtc = DateTimeOffset.UtcNow, PayloadJson = "{\"text\":\"ответ\"}" });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client!.GetAsync($"/api/admin/employees/{_employeeId}/devices")).StatusCode);
+        await LoginAsync("admin@test.local", Password);
+        var devices = await _client.GetFromJsonAsync<List<EmployeeDeviceResponse>>($"/api/admin/employees/{_employeeId}/devices");
+        Assert.Contains(devices!, item => item.DeviceId == deviceId);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostCsrfAsync($"/api/admin/employees/{_employeeId}/delete", new DeleteEmployeeRequest("no"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PostCsrfAsync($"/api/admin/employees/{_employeeId}/delete", new DeleteEmployeeRequest("DELETE"))).StatusCode);
+        using var check = _factory!.Services.CreateScope();
+        var result = check.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+        Assert.False(await result.Employees.AnyAsync(x => x.Id == _employeeId));
+        Assert.False(await result.Devices.AnyAsync(x => x.Id == deviceId));
+        Assert.False(await result.AgentEvents.AnyAsync(x => x.DeviceId == deviceId));
+        Assert.True(await result.Employees.AnyAsync(x => x.Id == otherId));
+        Assert.True(await result.AuditEvents.AnyAsync(x => x.Action == "employee.deleted"));
+    }
+
+    [Fact]
+    public async Task Idle_explanations_are_filtered_by_employee_before_the_limit()
+    {
+        Guid otherId;
+        using (var scope = _factory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+            var groupId = await db.Employees.Where(x => x.Id == _employeeId).Select(x => x.WorkGroupId).SingleAsync();
+            otherId = Guid.NewGuid();
+            db.Employees.Add(new Employee { Id = otherId, WorkGroupId = groupId, DisplayName = "Другой сотрудник" });
+            var own = new Device { Id = Guid.NewGuid(), EmployeeId = _employeeId, AgentId = "explanation-own", ComputerName = "OWN-PC", Status = DeviceStatuses.Active };
+            var other = new Device { Id = Guid.NewGuid(), EmployeeId = otherId, AgentId = "explanation-other", ComputerName = "OTHER-PC", Status = DeviceStatuses.Active };
+            db.Devices.AddRange(own, other);
+            foreach (var device in new[] { own, other }) db.AgentEvents.Add(new AgentEvent { Id = Guid.NewGuid(), EventId = Guid.NewGuid(), DeviceId = device.Id, EventType = "idle.explanation", OccurredAtUtc = DateTimeOffset.UtcNow, ReceivedAtUtc = DateTimeOffset.UtcNow, PayloadJson = "{\"text\":\"ответ\"}" });
+            await db.SaveChangesAsync();
+        }
+        await LoginAsync("admin@test.local", Password);
+        var rows = await _client!.GetFromJsonAsync<System.Text.Json.JsonElement[]>($"/api/admin/idle-explanations?employeeId={_employeeId}");
+        Assert.Equal("OWN-PC", Assert.Single(rows!).GetProperty("computer").GetString());
+        var otherRows = await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>($"/api/admin/idle-explanations?employeeId={otherId}");
+        Assert.Equal("OTHER-PC", Assert.Single(otherRows!).GetProperty("computer").GetString());
+    }
+
+    [Fact]
     public async Task Group_manager_is_scoped_in_the_database_query()
     {
         Guid allowedGroupId; Guid deniedGroupId;
@@ -228,7 +369,11 @@ public sealed class ApiFlowTests : IAsyncLifetime
             await db.SaveChangesAsync(); allowedGroupId = allowed.Id; deniedGroupId = denied.Id;
         }
         await LoginAsync("manager@test.local", Password);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client!.GetAsync("/api/admin/work-groups")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client!.GetAsync("/api/admin/organization-structure")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostCsrfAsync("/api/admin/employees", new CreateEmployeeRequest("Тестов", "Тест", "Тестович", "Отдел", "Группа", "Специалист", null, null))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client!.GetAsync("/api/admin/idle-explanations")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client!.GetAsync("/api/dashboard?archived=true")).StatusCode);
         var rows = await _client!.GetFromJsonAsync<List<DashboardRow>>("/api/dashboard");
         Assert.Contains(rows!, x => x.Computer == "ALLOWED-PC"); Assert.DoesNotContain(rows!, x => x.Computer == "DENIED-PC");
         Assert.Equal(HttpStatusCode.Forbidden, (await _client!.GetAsync($"/api/dashboard?groupId={deniedGroupId}")).StatusCode);

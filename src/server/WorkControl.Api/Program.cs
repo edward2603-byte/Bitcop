@@ -175,6 +175,20 @@ if (isPilot) { app.UseHsts(); app.UseHttpsRedirection(); app.UseDefaultFiles(); 
 app.UseAuthentication();
 app.UseAuthorization();
 
+if (args.Contains("--migrate-database", StringComparer.OrdinalIgnoreCase))
+{
+    if (isPilot || !string.Equals(databaseProvider, "Sqlite", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Отдельная миграция поддерживается только для явно выбранной локальной SQLite-базы.");
+    var file = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource;
+    if (string.IsNullOrWhiteSpace(file) || !Path.IsPathFullyQualified(file) || !File.Exists(file))
+        throw new InvalidOperationException("Для миграции укажите абсолютный путь к существующей SQLite-базе.");
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+    await db.Database.MigrateAsync();
+    Console.WriteLine("Миграции базы выполнены; сервер не запускался.");
+    return;
+}
+
 if (app.Configuration.GetValue<bool>("Database:AutoMigrate"))
 {
     await DatabaseBootstrap.InitializeAsync(app.Services, seedLocalDemo: !isPilot);
@@ -241,20 +255,23 @@ app.MapGet("/api/auth/me", async (ClaimsPrincipal principal, UserManager<AppUser
     return Results.Ok(new CurrentUserResponse(user.Id, user.Email ?? user.UserName ?? string.Empty, (await userManager.GetRolesAsync(user)).ToArray()));
 }).RequireAuthorization();
 
-app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, ClaimsPrincipal principal, UserManager<AppUser> userManager,
+app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, bool? archived, ClaimsPrincipal principal, UserManager<AppUser> userManager,
     WorkControlDbContext db, IConfiguration configuration, CancellationToken ct) =>
 {
     var user = await userManager.GetUserAsync(principal);
     if (user is null || !user.IsActive) return Results.Unauthorized();
     var roles = await userManager.GetRolesAsync(user);
-    var query = db.Devices.AsNoTracking().Where(x => x.EmployeeId != null && x.Status == DeviceStatuses.Active);
+    if (archived == true && !roles.Contains(AppRoles.Admin)) return Results.Forbid();
+    var query = db.Devices.AsNoTracking().Where(x => x.EmployeeId != null && (archived == true ? x.Employee!.IsArchived : x.Status == DeviceStatuses.Active && !x.Employee!.IsArchived));
+    var people = db.Employees.AsNoTracking().Where(e => e.IsArchived == (archived == true) && !db.Devices.Any(d => d.EmployeeId == e.Id && (archived == true || d.Status == DeviceStatuses.Active)));
     if (roles.Contains(AppRoles.GroupManager))
     {
         var allowed = db.UserGroupAccess.Where(x => x.UserId == user.Id).Select(x => x.WorkGroupId);
         if (groupId.HasValue && !await allowed.ContainsAsync(groupId.Value, ct)) return Results.Forbid();
         query = query.Where(x => allowed.Contains(x.Employee!.WorkGroupId));
+        people = people.Where(x => allowed.Contains(x.WorkGroupId));
     }
-    if (groupId.HasValue) query = query.Where(x => x.Employee!.WorkGroupId == groupId.Value);
+    if (groupId.HasValue) { query = query.Where(x => x.Employee!.WorkGroupId == groupId.Value); people = people.Where(x => x.WorkGroupId == groupId.Value); }
     var devices = await query.Include(x => x.Employee)!.ThenInclude(x => x!.WorkGroup).Include(x => x.Events)
         .OrderBy(x => x.Employee!.DisplayName).ToListAsync(ct);
     var now = DateTimeOffset.UtcNow;
@@ -265,15 +282,18 @@ app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, ClaimsPrincip
     var rows = devices.Select(device =>
     {
         var summary = ActivityMetrics.GetActivitySummary(device.Events, day.Start, day.End, gapSeconds);
-        var online = device.LastSeenAtUtc > now.AddSeconds(-onlineSeconds);
+        var online = archived != true && device.LastSeenAtUtc > now.AddSeconds(-onlineSeconds);
         var timeline = ActivityTimeline.Build(device.Events, day.Start, day.End, gapSeconds) with { ReferenceMarkers = day.ReferenceMarkers, TimeZone = day.TimeZone };
         return new DashboardRow(device.Employee!.DisplayName, device.Employee.WorkGroup!.Name, device.ComputerName,
-            device.LastSeenAtUtc, online ? "На связи" : "Нет связи",
+            device.LastSeenAtUtc, archived == true ? "Архив" : online ? "На связи" : "Нет связи",
             summary.ObservedSeconds, summary.ActiveSeconds, online ? ActivityMetrics.GetActivityState(device.Events, now, onlineSeconds) : "Нет данных",
             summary.IdleSeconds, summary.UnknownSeconds, summary.FirstSignalUtc, summary.LastSignalUtc,
-            timeline, null);
+            timeline, null, true, device.EmployeeId, device.Employee.WorkGroupId);
     });
-    return Results.Ok(rows);
+    var unassigned = await people.Include(x => x.WorkGroup).OrderBy(x => x.DisplayName).ToListAsync(ct);
+    return Results.Ok(rows.Concat(unassigned.Select(employee => new DashboardRow(employee.DisplayName, employee.WorkGroup!.Name,
+        "Компьютер не подключён", null, "Компьютер не подключён", null, null, "Нет данных", null, null,
+        null, null, null, null, false, employee.Id, employee.WorkGroupId))));
 }).RequireAuthorization();
 
 app.MapGet("/api/agent/v1/my-activity", async (DateOnly? date, ClaimsPrincipal principal,
@@ -295,9 +315,9 @@ app.MapGet("/api/agent/v1/my-activity", async (DateOnly? date, ClaimsPrincipal p
         ActivityState = online ? ActivityMetrics.GetActivityState(device.Events, now, freshness) : "Нет данных", Timeline = timeline });
 }).RequireAuthorization("ActiveAgent");
 
-app.MapGet("/api/admin/idle-explanations", async (WorkControlDbContext db, CancellationToken ct) =>
+app.MapGet("/api/admin/idle-explanations", async (Guid? employeeId, WorkControlDbContext db, CancellationToken ct) =>
 {
-    var events = await db.AgentEvents.AsNoTracking().Where(e => e.EventType == "idle.explanation" || e.EventType == "idle.period")
+    var events = await db.AgentEvents.AsNoTracking().Where(e => (e.EventType == "idle.explanation" || e.EventType == "idle.period") && (!employeeId.HasValue || e.Device!.EmployeeId == employeeId))
         .Include(e => e.Device)!.ThenInclude(d => d!.Employee).ToListAsync(ct);
     var result = new List<object>();
     var seen = new HashSet<string>();
@@ -325,6 +345,12 @@ app.MapPost("/api/admin/enrollments", async (HttpContext context, IAntiforgery a
     await antiforgery.ValidateRequestAsync(context);
     return Results.Ok(await service.CreateEnrollmentAsync(GetUserId(context.User)!.Value, ct));
 }).RequireAuthorization("Admin");
+app.MapPost("/api/admin/employees/{employeeId:guid}/enrollment", async (Guid employeeId, HttpContext context, IAntiforgery antiforgery, WorkControlDbContext db, AgentSecurityService service, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    if (!await db.Employees.AnyAsync(x => x.Id == employeeId && !x.IsArchived, ct)) return Results.NotFound();
+    return Results.Ok(await service.CreateEnrollmentAsync(GetUserId(context.User)!.Value, ct, employeeId));
+}).RequireAuthorization("Admin");
 app.MapGet("/api/admin/devices/pending", async (WorkControlDbContext db, CancellationToken ct) =>
 {
     // SQLite cannot translate MIN(DateTimeOffset) consistently. Pending devices are an
@@ -339,13 +365,102 @@ app.MapGet("/api/admin/devices/pending", async (WorkControlDbContext db, Cancell
         x.Id,
         x.ComputerName,
         x.Status,
-        x.Credentials.OrderBy(c => c.CreatedAtUtc).Select(c => c.CreatedAtUtc).FirstOrDefault())));
+        x.Credentials.OrderBy(c => c.CreatedAtUtc).Select(c => c.CreatedAtUtc).FirstOrDefault(), x.EmployeeId)));
 }).RequireAuthorization("Admin");
 app.MapGet("/api/admin/employees", async (WorkControlDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Employees.AsNoTracking().Where(x => !x.IsArchived)
         .OrderBy(x => x.DisplayName)
         .Select(x => new EmployeeOptionResponse(x.Id, x.DisplayName, x.WorkGroup!.Name)).ToListAsync(ct)))
     .RequireAuthorization("Admin");
+app.MapGet("/api/admin/employees/{employeeId:guid}", async (Guid employeeId, WorkControlDbContext db, CancellationToken ct) =>
+{
+    var employee = await db.Employees.AsNoTracking().Include(x => x.WorkGroup)!.ThenInclude(x => x!.Department).SingleOrDefaultAsync(x => x.Id == employeeId && !x.IsArchived, ct);
+    return employee is null ? Results.NotFound() : Results.Ok(new { lastName = employee.LastName ?? "", firstName = employee.FirstName ?? "", middleName = employee.MiddleName ?? "", department = employee.WorkGroup?.Department?.Name ?? "", group = employee.WorkGroup?.Name ?? "", jobTitle = employee.JobTitle ?? "", phone = employee.Phone ?? "", email = employee.Email ?? "" });
+}).RequireAuthorization("Admin");
+app.MapGet("/api/admin/employees/{employeeId:guid}/devices", async (Guid employeeId, WorkControlDbContext db, CancellationToken ct) =>
+{
+    if (!await db.Employees.AnyAsync(x => x.Id == employeeId, ct)) return Results.NotFound();
+    return Results.Ok(await db.Devices.AsNoTracking().Where(x => x.EmployeeId == employeeId)
+        .OrderBy(x => x.ComputerName).Select(x => new EmployeeDeviceResponse(x.Id, x.ComputerName, x.Status, x.LastSeenAtUtc)).ToListAsync(ct));
+}).RequireAuthorization("Admin");
+app.MapPost("/api/admin/employees/{employeeId:guid}/delete", async (Guid employeeId, DeleteEmployeeRequest request, HttpContext context, IAntiforgery antiforgery, WorkControlDbContext db, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    if (request.Confirmation != "DELETE") return Results.BadRequest(new { message = "Требуется подтверждение удаления." });
+    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+    if (!await db.Employees.AnyAsync(x => x.Id == employeeId, ct)) return Results.NotFound();
+    var deviceIds = await db.Devices.Where(x => x.EmployeeId == employeeId).Select(x => x.Id).ToListAsync(ct);
+    await db.AgentEvents.Where(x => deviceIds.Contains(x.DeviceId)).ExecuteDeleteAsync(ct);
+    await db.AgentCredentials.Where(x => deviceIds.Contains(x.DeviceId)).ExecuteDeleteAsync(ct);
+    await db.DeviceEnrollments.Where(x => x.EmployeeId == employeeId).ExecuteDeleteAsync(ct);
+    await db.Devices.Where(x => x.EmployeeId == employeeId).ExecuteDeleteAsync(ct);
+    await db.Employees.Where(x => x.Id == employeeId).ExecuteDeleteAsync(ct);
+    db.AuditEvents.Add(new AuditEvent { Id = Guid.NewGuid(), ActorUserId = GetUserId(context.User), Action = "employee.deleted", Success = true, OccurredAtUtc = DateTimeOffset.UtcNow });
+    await db.SaveChangesAsync(ct);
+    await transaction.CommitAsync(ct);
+    return Results.NoContent();
+}).RequireAuthorization("Admin");
+app.MapPost("/api/admin/employees/{employeeId:guid}/archive", async (Guid employeeId, HttpContext context, IAntiforgery antiforgery, WorkControlDbContext db, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    var employee = await db.Employees.SingleOrDefaultAsync(x => x.Id == employeeId && !x.IsArchived, ct);
+    if (employee is null) return Results.NotFound();
+    var devices = await db.Devices.Include(x => x.Credentials).Where(x => x.EmployeeId == employeeId).ToListAsync(ct);
+    var now = DateTimeOffset.UtcNow;
+    employee.IsArchived = true;
+    foreach (var device in devices) { device.Status = DeviceStatuses.Revoked; foreach (var credential in device.Credentials.Where(x => x.RevokedAtUtc == null)) credential.RevokedAtUtc = now; }
+    db.AuditEvents.Add(new AuditEvent { Id = Guid.NewGuid(), ActorUserId = GetUserId(context.User), Action = "employee.archived", Success = true, OccurredAtUtc = now });
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+}).RequireAuthorization("Admin");
+app.MapGet("/api/admin/work-groups", async (WorkControlDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.WorkGroups.AsNoTracking().OrderBy(x => x.Name)
+        .Select(x => new WorkGroupOptionResponse(x.Id, x.Name)).ToListAsync(ct)))
+    .RequireAuthorization("Admin");
+app.MapGet("/api/admin/organization-structure", async (WorkControlDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Departments.AsNoTracking().OrderBy(x => x.Name)
+        .Select(x => new { x.Name, Groups = db.WorkGroups.Where(g => g.DepartmentId == x.Id).OrderBy(g => g.Name).Select(g => g.Name).ToList() }).ToListAsync(ct)))
+    .RequireAuthorization("Admin");
+app.MapPost("/api/admin/employees/{employeeId:guid?}", async (Guid? employeeId, CreateEmployeeRequest request, HttpContext context,
+    IAntiforgery antiforgery, WorkControlDbContext db, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    static bool Valid(string? value, int max) => !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= max && !value.Any(char.IsControl);
+    static bool Optional(string? value, int max) => string.IsNullOrWhiteSpace(value) || (value.Trim().Length <= max && !value.Any(char.IsControl));
+    if (!Valid(request.LastName, 80) || !Valid(request.FirstName, 80) || !Valid(request.MiddleName, 80) || (!employeeId.HasValue && !Valid(request.Department, 256)) || !Optional(request.Department, 256) || !Valid(request.Group, 256) || !Valid(request.JobTitle, 256) || !Optional(request.Phone, 64) || !Optional(request.Email, 256) || (!string.IsNullOrWhiteSpace(request.Email) && !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(request.Email.Trim())))
+        return Results.BadRequest(new { message = "Проверьте обязательные поля, длину и формат почты." });
+    if (employeeId.HasValue)
+    {
+        var existing = await db.Employees.Include(x => x.WorkGroup)!.ThenInclude(x => x!.Department).SingleOrDefaultAsync(x => x.Id == employeeId && !x.IsArchived, ct);
+        if (existing is null) return Results.NotFound();
+        if (!string.Equals(existing.WorkGroup!.Name, request.Group!.Trim(), StringComparison.OrdinalIgnoreCase) || !string.Equals(existing.WorkGroup.Department?.Name ?? "", request.Department?.Trim() ?? "", StringComparison.OrdinalIgnoreCase))
+            return Results.Conflict(new { message = "Изменение подразделения и группы для существующего сотрудника не предусмотрено." });
+        existing.LastName = request.LastName!.Trim(); existing.FirstName = request.FirstName!.Trim(); existing.MiddleName = request.MiddleName!.Trim();
+        existing.DisplayName = $"{existing.LastName} {existing.FirstName} {existing.MiddleName}"; existing.JobTitle = request.JobTitle!.Trim();
+        existing.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(); existing.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+        db.AuditEvents.Add(new AuditEvent { Id = Guid.NewGuid(), ActorUserId = GetUserId(context.User), Action = "employee.updated", Success = true, OccurredAtUtc = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new EmployeeOptionResponse(existing.Id, existing.DisplayName, existing.WorkGroup.Name));
+    }
+    var organizations = await db.Organizations.AsNoTracking().Select(x => x.Id).Take(2).ToListAsync(ct);
+    if (organizations.Count != 1) return Results.Conflict(new { message = "Для добавления необходимо настроить одну организацию." });
+    var organizationId = organizations[0];
+    var departmentName = request.Department!.Trim(); var groupName = request.Group!.Trim();
+    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+    var departments = await db.Departments.Where(x => x.OrganizationId == organizationId).ToListAsync(ct);
+    var department = departments.FirstOrDefault(x => string.Equals(x.Name, departmentName, StringComparison.OrdinalIgnoreCase));
+    if (department is null) { department = new Department { Id = Guid.NewGuid(), OrganizationId = organizationId, Name = departmentName }; db.Departments.Add(department); }
+    var groups = await db.WorkGroups.Where(x => x.DepartmentId == department.Id).ToListAsync(ct);
+    var group = groups.FirstOrDefault(x => string.Equals(x.Name, groupName, StringComparison.OrdinalIgnoreCase));
+    if (group is null) { group = new WorkGroup { Id = Guid.NewGuid(), OrganizationId = organizationId, DepartmentId = department.Id, Name = groupName }; db.WorkGroups.Add(group); }
+    var lastName = request.LastName!.Trim(); var firstName = request.FirstName!.Trim(); var middleName = request.MiddleName!.Trim();
+    var employee = new Employee { Id = Guid.NewGuid(), DisplayName = "" }; db.Employees.Add(employee);
+    employee.WorkGroupId = group.Id; employee.DisplayName = $"{lastName} {firstName} {middleName}"; employee.LastName = lastName; employee.FirstName = firstName; employee.MiddleName = middleName; employee.JobTitle = request.JobTitle!.Trim(); employee.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(); employee.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+    db.AuditEvents.Add(new AuditEvent { Id = Guid.NewGuid(), ActorUserId = GetUserId(context.User), Action = employeeId.HasValue ? "employee.updated" : "employee.created", Success = true, OccurredAtUtc = DateTimeOffset.UtcNow });
+    await db.SaveChangesAsync(ct);
+    await transaction.CommitAsync(ct);
+    return Results.Ok(new EmployeeOptionResponse(employee.Id, employee.DisplayName, group.Name));
+}).RequireAuthorization("Admin");
 app.MapPost("/api/admin/devices/{deviceId:guid}/approve", async (Guid deviceId, ApproveDeviceRequest request, HttpContext context,
     IAntiforgery antiforgery, AgentSecurityService service, CancellationToken ct) =>
 {

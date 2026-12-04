@@ -17,15 +17,18 @@ public sealed record DashboardRow(
     string Computer,
     DateTimeOffset? LastSeenAtUtc,
     string Status,
-    long ObservedSeconds,
-    long ActiveSeconds,
+    long? ObservedSeconds,
+    long? ActiveSeconds,
     string ActivityState,
-    long IdleSeconds,
-    long UnknownSeconds,
+    long? IdleSeconds,
+    long? UnknownSeconds,
     DateTimeOffset? FirstSignalUtc,
     DateTimeOffset? LastSignalUtc,
-    TimelineResponse Timeline,
-    ScheduledWorkSummary? Schedule);
+    TimelineResponse? Timeline,
+    ScheduledWorkSummary? Schedule,
+    bool HasDevice = true,
+    Guid? EmployeeId = null,
+    Guid? GroupId = null);
 
 public sealed record LoginRequest([property: Required, EmailAddress, MaxLength(256)] string Email, [property: Required, MaxLength(256)] string Password);
 public sealed record CurrentUserResponse(Guid Id, string Email, IReadOnlyList<string> Roles);
@@ -34,5 +37,9 @@ public sealed record EnrollAgentRequest([property: Required, MaxLength(256)] str
 public sealed record EnrollAgentResponse(Guid DeviceId, string AgentId, Guid KeyId, string Secret, string Status);
 public sealed record ApproveDeviceRequest(Guid EmployeeId);
 public sealed record RotateCredentialResponse(Guid KeyId, string Secret, DateTimeOffset ExpiresAtUtc);
-public sealed record PendingDeviceResponse(Guid DeviceId, string ComputerName, string Status, DateTimeOffset CreatedAtUtc);
+public sealed record PendingDeviceResponse(Guid DeviceId, string ComputerName, string Status, DateTimeOffset CreatedAtUtc, Guid? EmployeeId);
 public sealed record EmployeeOptionResponse(Guid Id, string DisplayName, string Group);
+public sealed record DeleteEmployeeRequest(string? Confirmation);
+public sealed record EmployeeDeviceResponse(Guid DeviceId, string ComputerName, string Status, DateTimeOffset? LastSeenAtUtc);
+public sealed record WorkGroupOptionResponse(Guid Id, string Name);
+public sealed record CreateEmployeeRequest(string? LastName, string? FirstName, string? MiddleName, string? Department, string? Group, string? JobTitle, string? Phone, string? Email);

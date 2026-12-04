@@ -3,8 +3,12 @@ export class ApiError extends Error {
 }
 
 export type CurrentUser = { id: string; email: string; roles: string[] };
-export type PendingDevice = { deviceId: string; computerName: string; status: string; createdAtUtc: string };
+export type PendingDevice = { deviceId: string; computerName: string; status: string; createdAtUtc: string; employeeId: string | null };
+export type EmployeeDevice = { deviceId: string; computerName: string; status: string; lastSeenAtUtc: string | null };
 export type EmployeeOption = { id: string; displayName: string; group: string };
+export type WorkGroupOption = { id: string; name: string };
+export type EmployeeInput = { lastName: string; firstName: string; middleName: string; department: string; group: string; jobTitle: string; phone: string; email: string };
+export type DepartmentOption = { name: string; groups: string[] };
 
 async function request(path: string, init?: RequestInit) {
   const response = await fetch(path, { credentials: 'include', ...init });
@@ -31,5 +35,14 @@ export async function getCurrentUser(): Promise<CurrentUser> { return request('/
 export async function createEnrollment(): Promise<{ code: string; expiresAtUtc: string }> { return postWithCsrf('/api/admin/enrollments').then(r => r.json()); }
 export async function getPendingDevices(): Promise<PendingDevice[]> { return request('/api/admin/devices/pending').then(r => r.json()); }
 export async function getEmployees(): Promise<EmployeeOption[]> { return request('/api/admin/employees').then(r => r.json()); }
+export async function getWorkGroups(): Promise<WorkGroupOption[]> { return request('/api/admin/work-groups').then(r => r.json()); }
+export async function getOrganizationStructure(): Promise<DepartmentOption[]> { return request('/api/admin/organization-structure').then(r => r.json()); }
+export async function createEmployee(employee: EmployeeInput): Promise<EmployeeOption> { return postWithCsrf('/api/admin/employees', employee).then(r => r.json()); }
+export async function getEmployee(id: string): Promise<EmployeeInput> { return request(`/api/admin/employees/${id}`).then(r => r.json()); }
+export async function updateEmployee(id: string, employee: EmployeeInput): Promise<EmployeeOption> { return postWithCsrf(`/api/admin/employees/${id}`, employee).then(r => r.json()); }
+export async function archiveEmployee(id: string) { await postWithCsrf(`/api/admin/employees/${id}/archive`); }
+export async function deleteEmployee(id: string) { await postWithCsrf(`/api/admin/employees/${id}/delete`, { confirmation: 'DELETE' }); }
+export async function getEmployeeDevices(id: string): Promise<EmployeeDevice[]> { return request(`/api/admin/employees/${id}/devices`).then(r => r.json()); }
+export async function createEmployeeEnrollment(id: string): Promise<{ code: string; expiresAtUtc: string }> { return postWithCsrf(`/api/admin/employees/${id}/enrollment`).then(r => r.json()); }
 export async function approveDevice(deviceId: string, employeeId: string) { await postWithCsrf(`/api/admin/devices/${deviceId}/approve`, { employeeId }); }
 export async function revokeDevice(deviceId: string) { await postWithCsrf(`/api/admin/devices/${deviceId}/revoke`); }

@@ -38,6 +38,7 @@ try
     await Publish("src/agent/WorkControl.Agent/WorkControl.Agent.csproj", "agent");
     await Publish("tools/two-pc-pilot/ClientSetup/WorkControl.PilotClientSetup.csproj", "client-setup");
     await Publish("tools/two-pc-pilot/HostsSetup/WorkControl.HostsSetup.csproj", "hosts-setup");
+    await Publish("tools/two-pc-pilot/ManagedSetup/WorkControl.ManagedSetup.csproj", "managed-setup", false);
     await Publish("tools/two-pc-pilot/ServerLauncher/WorkControl.PilotServerLauncher.csproj", "server-launcher");
     await Run("dotnet", "run", "--project", "tools/two-pc-pilot/Packager/WorkControl.PilotPackager.csproj", "-c", "Release", "--", "--build", id);
     Console.WriteLine("Готовая сборка: " + target);

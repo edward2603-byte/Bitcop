@@ -43,21 +43,39 @@ table { border-collapse: collapse; width: 100%; min-width: 1030px; font-size: 14
 .login-card .error { color: #a82828; background: #fff1f1; border: 1px solid #efb3b3; border-radius: 5px; padding: 9px; }
 .user { display: flex; gap: 12px; align-items: center; }.user button { border: 1px solid #c8d3df; background: #fff; border-radius: 5px; padding: 6px 10px; cursor: pointer; }
 .admin-card { margin: 20px 0 0; background: #fff; border: 1px solid #dce5ed; border-radius: 7px; overflow: hidden; }
+.employee-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 14px 18px; }
+.employee-form label { display: grid; gap: 6px; flex: 1 1 200px; }
+.employee-form input, .employee-form select, .employee-form button { font: inherit; border: 1px solid #c8d3df; border-radius: 5px; background: white; padding: 8px 10px; }
+.employee-form button { color: #087fae; cursor: pointer; }
 .enrollment-code { display: flex; align-items: center; gap: 12px; padding: 13px 18px; background: #eefaf3; border-bottom: 1px solid #c9e7d3; }.enrollment-code code { user-select: all; overflow-wrap: anywhere; }.enrollment-code span { margin-left: auto; color: #587166; }
 .admin-message { margin: 12px 18px; color: #365a45; }.pending-list > div { display: grid; grid-template-columns: 1fr 160px minmax(240px, 1fr) auto auto; align-items: center; gap: 10px; padding: 12px 18px; border-top: 1px solid #e7edf2; }
 .pending-list select, .pending-list button { border: 1px solid #c8d3df; background: #fff; border-radius: 5px; padding: 7px 9px; }.pending-list button { cursor: pointer; color: #087fae; }.pending-list .danger { color: #a72b2b; }
 /* Activity timeline is an estimate; events are available as a text list. */
 .timeline-detail { min-width: 260px; max-width: 520px; padding: 8px; white-space: normal; }
-.timeline-bar { display: flex; position: relative; height: 18px; width: 100%; background: #d7dce2; overflow: hidden; border-radius: 3px; }
+.timeline-bar { display: flex; position: relative; height: 18px; width: 100%; background: #fff; overflow: hidden; border-radius: 3px; }
 .timeline-bar span { display: block; min-width: 0; }
 .timeline-active { background: #52b968; }
 .timeline-idle { background: #e4b653; }
-.timeline-unknown { background: #c9cfd7; }
+.timeline-unknown { background: #e4b653; }
 .timeline-bar .timeline-marker { position: absolute; top: 0; bottom: 0; width: 2px; background: #26384c; }
 .timeline-bar .timeline-reference { position: absolute; top: 0; bottom: 0; width: 1px; background: #005ac1; }
 .timeline-detail ul { max-height: 180px; overflow-y: auto; padding-left: 18px; }
 .timeline-scroll { overflow-x: auto; padding-bottom: 5px; }
+.timeline-axis { position: relative; height: 22px; font-size: 12px; color: #64748b; }
+.timeline-axis span { position: absolute; top: 0; white-space: nowrap; }
+.timeline-surface { min-width: 100%; }
 .timeline-zoom { display: flex; align-items: center; gap: 5px; margin: 8px 0; }
 .timeline-zoom button[aria-pressed="true"] { font-weight: 700; border-color: #0788ba; }
 .timeline-intervals { max-height: 240px; overflow-y: auto; padding-left: 24px; }
 .table-card { overflow-x: auto; }
+.structure-filters { display: flex; gap: 20px; padding: 8px 18px; }
+.structure-filters details { min-width: 220px; }
+.structure-filters label { display: block; padding: 4px; }
+.structure-row { display: grid; grid-template-columns: minmax(200px, 300px) minmax(400px, 1fr); align-items: start; gap: 16px; padding: 12px 18px; border-top: 1px solid #e8edf2; }
+.structure-row .timeline-detail { max-width: none; }
+.productivity-bar { height: 12px; background: #e8edf2; max-width: 700px; }
+.productivity-bar span { display: block; height: 100%; background: #52b968; }
+/* Общие элементы управления, в том числе кнопки действий и поле даты. */
+button, input:not([type="checkbox"]):not([type="radio"]), select { border-radius: 7px; }
+.employee-actions > button, .timeline-zoom button, .structure-filters button { border: 1px solid #c8d3df; background: #fff; padding: 6px 10px; color: #3c5066; cursor: pointer; margin: 3px 4px 3px 0; }
+input[type="date"] { border: 1px solid #c8d3df; background: #fff; padding: 7px 10px; color: #3c5066; }

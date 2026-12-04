@@ -11,22 +11,31 @@ public sealed class LocalEventStore(string databasePath)
 {
     private string ConnectionString => new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString();
 
+    private SqliteConnection Open()
+    {
+        var connection = new SqliteConnection(ConnectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA secure_delete=ON;";
+        command.ExecuteNonQuery();
+        return connection;
+    }
+
     public void Initialize()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
-        using var connection = new SqliteConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = "CREATE TABLE IF NOT EXISTS PendingEvents (EventId TEXT PRIMARY KEY, AgentId TEXT NOT NULL, EventType TEXT NOT NULL, OccurredAtUtc TEXT NOT NULL, PayloadJson TEXT NOT NULL); CREATE TABLE IF NOT EXISTS IdlePeriods (Id TEXT PRIMARY KEY, Status TEXT NOT NULL, PayloadJson TEXT NOT NULL);";
         command.ExecuteNonQuery();
+        RemoveDeliveredAnswersIfQueueEmpty(connection);
     }
 
     public void SaveIdlePeriod(IdlePeriod period, DateTimeOffset occurredAt)
     {
         if (period.Status == "answered" && (!IdleQuestionPolicy.ValidAnswer(period.Text) || period.AnsweredAtUtc is null))
             throw new InvalidOperationException("Ответ должен содержать текст и время сохранения.");
-        using var connection = new SqliteConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
         using var transaction = connection.BeginTransaction();
         var json = JsonSerializer.Serialize(period, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         using (var state = connection.CreateCommand())
@@ -53,8 +62,7 @@ public sealed class LocalEventStore(string databasePath)
 
     public IdlePeriod? GetPendingIdlePeriod()
     {
-        using var connection = new SqliteConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT PayloadJson FROM IdlePeriods WHERE Status='pending' ORDER BY rowid LIMIT 1;";
         var value = command.ExecuteScalar() as string;
@@ -63,8 +71,7 @@ public sealed class LocalEventStore(string databasePath)
 
     public void Enqueue(AgentControlEvent item)
     {
-        using var connection = new SqliteConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = "INSERT OR IGNORE INTO PendingEvents VALUES ($id, $agent, $type, $occurred, $payload);";
         command.Parameters.AddWithValue("$id", item.EventId.ToString());
@@ -78,8 +85,7 @@ public sealed class LocalEventStore(string databasePath)
     public IReadOnlyList<AgentControlEvent> GetPending()
     {
         var items = new List<AgentControlEvent>();
-        using var connection = new SqliteConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT EventId, AgentId, EventType, OccurredAtUtc, PayloadJson FROM PendingEvents ORDER BY OccurredAtUtc;";
         using var reader = command.ExecuteReader();
@@ -89,11 +95,36 @@ public sealed class LocalEventStore(string databasePath)
 
     public void Remove(Guid eventId)
     {
-        using var connection = new SqliteConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "DELETE FROM PendingEvents WHERE EventId = $id;";
         command.Parameters.AddWithValue("$id", eventId.ToString());
         command.ExecuteNonQuery();
+        using var cleanup = connection.CreateCommand();
+        cleanup.Transaction = transaction;
+        cleanup.CommandText = "DELETE FROM IdlePeriods WHERE Status='answered' AND NOT EXISTS (SELECT 1 FROM PendingEvents);";
+        cleanup.ExecuteNonQuery();
+        transaction.Commit();
+        CheckpointIfQueueEmpty(connection);
+    }
+
+    private static void RemoveDeliveredAnswersIfQueueEmpty(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM IdlePeriods WHERE Status='answered' AND NOT EXISTS (SELECT 1 FROM PendingEvents);";
+        command.ExecuteNonQuery();
+        CheckpointIfQueueEmpty(connection);
+    }
+
+    private static void CheckpointIfQueueEmpty(SqliteConnection connection)
+    {
+        using var count = connection.CreateCommand();
+        count.CommandText = "SELECT EXISTS(SELECT 1 FROM PendingEvents);";
+        if (Convert.ToInt64(count.ExecuteScalar()) != 0) return;
+        using var checkpoint = connection.CreateCommand();
+        checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+        checkpoint.ExecuteNonQuery();
     }
 }

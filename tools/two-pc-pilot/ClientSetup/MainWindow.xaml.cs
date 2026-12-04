@@ -2,13 +2,17 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Json;
 using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using System.Text;
 using System.Windows;
+using Microsoft.Win32;
+using System.Security.Principal;
 
 namespace WorkControl.PilotClientSetup;
 
@@ -27,8 +31,10 @@ public partial class MainWindow : Window
         RollbackButton.IsEnabled = false;
         var hostConfigured = false;
         var certificateAdded = false;
+        var codeRedeemed = false;
         try
         {
+            if (ConsentCheck.IsChecked != true) throw new InvalidOperationException("Подтвердите, что пользователь клиента уведомлён и согласен.");
             var baseDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
             var manifestPath = Path.Combine(baseDirectory, "manifest.json");
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(manifestPath));
@@ -133,13 +139,81 @@ public partial class MainWindow : Window
             using var health = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             if (!health.RootElement.TryGetProperty("mode", out var mode) || mode.GetString() != "Pilot")
                 throw new InvalidOperationException("Ответил не тестовый сервер WorkControl.");
-            StatusText.Text = "Сервер доступен по HTTPS, сертификат проверен. Можно запустить CLIENT_START.cmd и ввести одноразовый код.";
+            var runningAgents = Process.GetProcessesByName("WorkControl.Agent");
+            var agentAlreadyRunning = runningAgents.Length > 0;
+            foreach (var runningAgent in runningAgents) runningAgent.Dispose();
+            if (agentAlreadyRunning) throw new InvalidOperationException("Клиент WorkControl уже запущен. Завершите его через значок в трее и повторите установку.");
+            var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkControl", "Pilot2PC-Real");
+            var settingsPath = Path.Combine(profile, "agent-settings.json");
+            var secretPath = Path.Combine(profile, "agent-credential.bin");
+            var hasSettings = File.Exists(settingsPath); var hasSecret = File.Exists(secretPath);
+            if (hasSettings != hasSecret) throw new InvalidOperationException("Обнаружены неполные старые учётные данные. Они не изменены; требуется отдельная проверка.");
+            if (hasSettings && !string.IsNullOrWhiteSpace(EnrollmentCode.Password))
+                throw new InvalidOperationException("Обнаружена прежняя регистрация агента. Чтобы сохранить историю, замена новым кодом остановлена. Для продолжения с прежним устройством очистите поле кода; для другого сотрудника нужна отдельная проверка старой очереди.");
+            if (!hasSettings && File.Exists(Path.Combine(profile, "agent-buffer.db")))
+                throw new InvalidOperationException("Обнаружена прежняя очередь агента. Чтобы не смешать историю разных устройств, автоматическое подключение остановлено; данные не изменены.");
+            if (!hasSettings && string.IsNullOrWhiteSpace(EnrollmentCode.Password))
+                throw new InvalidOperationException("Введите одноразовый код сотрудника, созданный в панели администратора.");
+
+            var agentEntry = manifest.GetProperty("files").EnumerateArray().Single(x => x.GetProperty("path").GetString() == "agent/WorkControl.Agent.dll");
+            var version = agentEntry.GetProperty("sha256").GetString() ?? throw new InvalidOperationException("Не указан отпечаток агента.");
+            if (version.Length != 64 || !version.All(Uri.IsHexDigit)) throw new InvalidOperationException("Некорректный отпечаток агента.");
+            var managedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WorkControl", "Pilot");
+            var managedAgent = Path.Combine(managedRoot, "agent", "WorkControl.Agent.exe");
+            using var managedKey = Registry.LocalMachine.OpenSubKey(@"Software\WorkControl\ManagedClient");
+            var isManaged = string.Equals(Path.GetFullPath(agent), Path.GetFullPath(managedAgent), StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(managedKey?.GetValue("ExecutablePath") as string, managedAgent, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(managedKey?.GetValue("UserSid") as string, WindowsIdentity.GetCurrent().User?.Value, StringComparison.OrdinalIgnoreCase);
+            var installRoot = isManaged ? Path.GetDirectoryName(managedAgent)! : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkControl", "ClientVersions", version);
+            if (!isManaged) Directory.CreateDirectory(installRoot);
+            if ((File.GetAttributes(installRoot) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Папка установки является ссылкой.");
+            foreach (var entry in manifest.GetProperty("files").EnumerateArray())
+            {
+                var relative = entry.GetProperty("path").GetString()!;
+                if (!relative.StartsWith("agent/", StringComparison.Ordinal)) continue;
+                var subpath = relative[6..].Replace('/', Path.DirectorySeparatorChar);
+                var target = Path.GetFullPath(Path.Combine(installRoot, subpath));
+                if (!target.StartsWith(installRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Неверный путь установки.");
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                for (var parent = Path.GetDirectoryName(target); parent is not null && parent.StartsWith(installRoot, StringComparison.OrdinalIgnoreCase); parent = Path.GetDirectoryName(parent))
+                    if ((File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Каталог установки является ссылкой.");
+                if (!isManaged && !File.Exists(target)) File.Copy(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)), target, overwrite: false);
+                if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Файл установки является ссылкой.");
+                await using var targetStream = File.OpenRead(target);
+                if (!Convert.ToHexString(await SHA256.HashDataAsync(targetStream)).Equals(entry.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Файл постоянной установки не совпадает с пакетом. Замена не выполнена.");
+            }
+            if (!hasSettings)
+            {
+                using var enrollResponse = await client.PostAsJsonAsync($"https://{ServerName}:{Port}/api/agent/v1/enroll", new { code = EnrollmentCode.Password.Trim(), computerName = "TEST-REAL-" + Environment.MachineName });
+                if (!enrollResponse.IsSuccessStatusCode) throw new InvalidOperationException("Сервер не принял одноразовый код. Создайте новый код и повторите установку.");
+                codeRedeemed = true;
+                using var enrollment = JsonDocument.Parse(await enrollResponse.Content.ReadAsStringAsync());
+                var payload = enrollment.RootElement;
+                var credentials = ProtectedData.Protect(Encoding.UTF8.GetBytes(payload.GetProperty("secret").GetString()!), null, DataProtectionScope.CurrentUser);
+                var config = JsonSerializer.Serialize(new { ApiUrl = $"https://{ServerName}:{Port}", AgentId = payload.GetProperty("agentId").GetString(), DeviceId = payload.GetProperty("deviceId").GetGuid(), KeyId = payload.GetProperty("keyId").GetGuid() });
+                Directory.CreateDirectory(profile);
+                bool createdSecret = false, createdSettings = false;
+                try
+                {
+                    await using (var stream = new FileStream(secretPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { createdSecret = true; await stream.WriteAsync(credentials); }
+                    await using (var stream = new FileStream(settingsPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { createdSettings = true; await stream.WriteAsync(Encoding.UTF8.GetBytes(config)); }
+                }
+                catch { if (createdSettings) File.Delete(settingsPath); if (createdSecret) File.Delete(secretPath); throw; }
+                finally { CryptographicOperations.ZeroMemory(credentials); }
+            }
+            EnrollmentCode.Clear();
+            var installedAgent = Path.Combine(installRoot, "WorkControl.Agent.exe");
+            var launch = new ProcessStartInfo(installedAgent) { UseShellExecute = false, WorkingDirectory = installRoot };
+            launch.ArgumentList.Add("--real-pilot");
+            using var agentProcess = Process.Start(launch) ?? throw new InvalidOperationException("Не удалось запустить установленный агент.");
+            StatusText.Text = hasSettings ? "Клиент установлен и запущен. Подтвердите согласие в окне агента; существующие данные сохранены. Проверьте подключение в панели." : "Клиент установлен и запущен. Подтвердите согласие в окне агента, затем одобрите заявку выбранного сотрудника в панели администратора.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or InvalidOperationException or JsonException or System.ComponentModel.Win32Exception or SocketException or TimeoutException or HttpRequestException or System.Security.Authentication.AuthenticationException or FormatException or KeyNotFoundException or OperationCanceledException)
         {
             StatusText.Text = $"Подготовка не завершена: {error.Message}" +
                 (hostConfigured ? " Локальное имя уже подготовлено." : "") +
-                (certificateAdded ? " Тестовый сертификат уже добавлен в доверие." : "");
+                (certificateAdded ? " Тестовый сертификат уже добавлен в доверие." : "") +
+                (codeRedeemed ? " Код уже использован; перед повторной регистрацией проверьте заявку администратора и локальные данные." : "");
         }
         finally { SetupButton.IsEnabled = true; RollbackButton.IsEnabled = true; }
     }

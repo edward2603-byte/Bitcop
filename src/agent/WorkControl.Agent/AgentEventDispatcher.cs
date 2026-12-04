@@ -7,6 +7,7 @@ public sealed record AgentCredential(Guid KeyId, string Secret);
 public sealed record AgentEnrollmentRequest(string Code, string ComputerName);
 public sealed record AgentEnrollmentResponse(Guid DeviceId, string AgentId, Guid KeyId, string Secret, string Status);
 public sealed record RotatedAgentCredential(Guid KeyId, string Secret, DateTimeOffset ExpiresAtUtc);
+public sealed record AgentEventReceipt(Guid EventId, bool Duplicate, DateTimeOffset ReceivedAtUtc);
 
 public sealed class AgentEventDispatcher(HttpClient httpClient, LocalEventStore store)
 {
@@ -44,8 +45,11 @@ public sealed class AgentEventDispatcher(HttpClient httpClient, LocalEventStore 
             };
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
                 "WorkControl", $"{credential.KeyId}.{credential.Secret}");
-            var response = await httpClient.SendAsync(request, cancellationToken);
+            using var response = await httpClient.SendAsync(request, cancellationToken);
             response.EnsureSuccessStatusCode();
+            var receipt = await response.Content.ReadFromJsonAsync<AgentEventReceipt>(cancellationToken: cancellationToken);
+            if (receipt is null || receipt.EventId != pending.EventId || receipt.ReceivedAtUtc == default)
+                throw new InvalidOperationException("Сервер не подтвердил сохранение именно этого события; оно остаётся в очереди.");
             store.Remove(pending.EventId);
         }
     }

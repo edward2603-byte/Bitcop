@@ -32,10 +32,22 @@ public partial class MainWindow : Window
     private DateTimeOffset? _lastSuccessfulSync;
     private DateTimeOffset? _lockStartedUtc;
     private DateTimeOffset? _suspendStartedUtc;
+    private readonly System.Windows.Forms.NotifyIcon _trayIcon;
+    private readonly System.Drawing.Icon _trayImage;
+    private bool _exitRequested;
+    private bool _diagnosticsUnlocked;
+    private bool _checkingDiagnostics;
 
     public MainWindow()
     {
         InitializeComponent();
+        _trayImage = TrayIconFactory.Create();
+        _trayIcon = new System.Windows.Forms.NotifyIcon { Icon = _trayImage, Text = "WorkControl — сбор активности включён", Visible = true };
+        var trayMenu = new System.Windows.Forms.ContextMenuStrip();
+        trayMenu.Items.Add("Моя активность", null, (_, _) => ShowActivity());
+        trayMenu.Items.Add("Завершить WorkControl (администратор)", null, (_, _) => RequestAdminExit());
+        _trayIcon.ContextMenuStrip = trayMenu;
+        _trayIcon.MouseClick += (_, args) => { if (args.Button == System.Windows.Forms.MouseButtons.Left) ShowActivity(); };
         Application.Current.SessionEnding += (_, _) => _systemEnding = true;
         if (AgentProfile.IsSyntheticPilot)
         {
@@ -45,7 +57,7 @@ public partial class MainWindow : Window
         if (AgentProfile.IsRealPilot)
         {
             Title = "WorkControl — реальная активность: тест";
-            DescriptionText.Text = "РЕАЛЬНЫЙ ТЕСТ: передаются состояние активности, простой и события блокировки и сна Windows. Сбор экранов, сайтов, нажатий клавиш и содержимого ввода отсутствует. Закройте окно для остановки.";
+            DescriptionText.Text = "РЕАЛЬНЫЙ ТЕСТ: передаются состояние активности, простой и события блокировки и сна Windows. Сбор экранов, сайтов, нажатий клавиш и содержимого ввода отсутствует. Закрытие окна сворачивает программу в трей; остановка доступна в меню значка.";
         }
         _store.Initialize();
         _idlePeriod = _store.GetPendingIdlePeriod();
@@ -62,10 +74,22 @@ public partial class MainWindow : Window
         _idleTimer.Tick += (_, _) => CheckLongIdle();
         Loaded += async (_, _) =>
         {
-            if (AgentProfile.IsRealPilot && MessageBox.Show("Разрешить передачу состояния активности, длительности простоя и событий блокировки и сна на тестовый сервер? После длительной неактивности окно вопроса закрывается только после сохранения ответа, доступного администратору. Для остановки агента закройте его окно. Содержимое ввода и экраны не собираются.", "WorkControl — реальный тест", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            var managed = AgentProfile.IsRealPilot && ManagedStartup.IsConfiguredForCurrentUser();
+            var automatic = (managed && ManagedStartup.HasConsent()) ||
+                (!managed && Environment.GetCommandLineArgs().Contains("--autostart", StringComparer.Ordinal) && IsOurAutoStart());
+            if (automatic) Hide();
+            if (AgentProfile.IsRealPilot && !automatic && MessageBox.Show("Разрешить передачу состояния активности, длительности простоя и событий блокировки и сна на тестовый сервер и автоматический запуск при входе в Windows? После длительной неактивности требуется ответ. Завершение через меню значка доступно администратору WorkControl. Содержимое ввода и экраны не собираются.", "WorkControl — реальный тест", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             {
                 Close();
                 return;
+            }
+            if (AgentProfile.IsRealPilot && !automatic)
+            {
+                try { if (managed) ManagedStartup.RecordConsent(); else EnableAutoStart(); }
+                catch (Exception error) when (error is UnauthorizedAccessException or IOException or System.Security.SecurityException or InvalidOperationException)
+                {
+                    System.Windows.MessageBox.Show("Автозапуск не настроен: " + error.Message, "WorkControl", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
             _monitoring = true;
             if (!AgentProfile.IsSyntheticPilot)
@@ -85,7 +109,47 @@ public partial class MainWindow : Window
             await RefreshMyActivityAsync();
         };
         Closing += OnClosing;
-        Closed += (_, _) => { _heartbeatTimer.Stop(); _idleTimer.Stop(); _monitoring = false; SystemEvents.SessionSwitch -= OnSessionSwitch; SystemEvents.PowerModeChanged -= OnPowerModeChanged; };
+        Closed += (_, _) => { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayImage.Dispose(); _heartbeatTimer.Stop(); _idleTimer.Stop(); _monitoring = false; SystemEvents.SessionSwitch -= OnSessionSwitch; SystemEvents.PowerModeChanged -= OnPowerModeChanged; };
+    }
+
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunName = "WorkControlRealPilot";
+    private static string AutoStartCommand()
+    {
+        var executable = Environment.ProcessPath;
+        if (executable is null || !string.Equals(Path.GetFileName(executable), "WorkControl.Agent.exe", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Запустите упакованный WorkControl.Agent.exe.");
+        return $"\"{executable}\" --real-pilot --autostart";
+    }
+    private static bool IsOurAutoStart()
+    {
+        try { using var key = Registry.CurrentUser.OpenSubKey(RunKey); return string.Equals(key?.GetValue(RunName) as string, AutoStartCommand(), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException or System.Security.SecurityException or InvalidOperationException) { return false; }
+    }
+    private static void EnableAutoStart()
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RunKey, true) ?? throw new InvalidOperationException("Нет доступа к настройке автозапуска.");
+        key.SetValue(RunName, AutoStartCommand(), RegistryValueKind.String);
+    }
+    private void ShowActivity()
+    {
+        _diagnosticsUnlocked = false; MainTabs.SelectedItem = ActivityTab; Show(); WindowState = WindowState.Normal; Activate();
+    }
+    private void RequestAdminExit()
+    {
+        if (_questionOpen) { _trayIcon.ShowBalloonTip(3000, "WorkControl", "Сначала сохраните ответ на открытый вопрос.", System.Windows.Forms.ToolTipIcon.Info); return; }
+        var wasVisible = IsVisible;
+        if (!wasVisible) ShowActivity();
+        if (new AdminLoginWindow(this).ShowDialog() == true) { _exitRequested = true; Close(); }
+        else if (!wasVisible) Hide();
+    }
+    private void MainTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, MainTabs) && ReferenceEquals(MainTabs.SelectedItem, ActivityTab) && !_checkingDiagnostics) _diagnosticsUnlocked = false;
+        if (!IsLoaded || !ReferenceEquals(e.Source, MainTabs) || !ReferenceEquals(MainTabs.SelectedItem, DiagnosticsTab) || _diagnosticsUnlocked || _checkingDiagnostics) return;
+        _checkingDiagnostics = true;
+        MainTabs.SelectedItem = ActivityTab;
+        try { if (new AdminLoginWindow(this).ShowDialog() == true) { _diagnosticsUnlocked = true; MainTabs.SelectedItem = DiagnosticsTab; } }
+        finally { _checkingDiagnostics = false; }
     }
 
     private bool HasCredential()
@@ -240,26 +304,29 @@ public partial class MainWindow : Window
             var zone = data.Timeline.TimeZone is { Length: > 0 } id ? TimeZoneInfo.FindSystemTimeZoneById(id) : TimeZoneInfo.Utc;
             string Stamp(DateTimeOffset? value) => value.HasValue ? TimeZoneInfo.ConvertTime(value.Value, zone).ToString("dd.MM.yyyy HH:mm:ss") : "нет данных";
             static string Duration(long seconds) => $"{seconds / 3600} ч {(seconds % 3600) / 60:00} мин {seconds % 60:00} с";
-            static string Label(string kind) => kind switch { "active" => "Активность", "idle" => "Неактивность", _ => "Нет данных" };
-            SummaryText.Text = $"Текущее состояние: {data.ActivityState}\nАктивность за компьютером: {Duration(data.ActiveSeconds)}\nНеактивность: {Duration(data.IdleSeconds)}\nНет данных: {Duration(data.UnknownSeconds)}\nПервый сигнал: {Stamp(data.FirstSignalUtc)}; последний сигнал: {Stamp(data.LastSignalUtc)}";
+            static string Label(string kind) => kind switch { "active" => "Активность", "idle" => "Неактивность", _ => "Неактивность по правилу (сигналов нет)" };
+            SummaryText.Text = $"Текущее состояние: {(data.ActivityState == "Нет данных" ? "Неактивность по правилу (сигналов нет)" : data.ActivityState)}\nАктивность за компьютером: {Duration(data.ActiveSeconds)}\nНеактивность, включая периоды без сигналов: {Duration(data.IdleSeconds + data.UnknownSeconds)}\nПервый сигнал: {Stamp(data.FirstSignalUtc)}; последний сигнал: {Stamp(data.LastSignalUtc)}";
             ZoneText.Text = $"Часовой пояс сервера: {zone.Id}. Времена сигналов и интервалы — технические оценки.";
             var segments = data.Timeline.Segments;
             SegmentsList.ItemsSource = segments.Select(x => $"{Stamp(x.StartUtc)} — {Stamp(x.EndUtc)} · {Label(x.Kind)} · {Duration((long)(x.EndUtc - x.StartUtc).TotalSeconds)}").ToList();
             TimelineCanvas.Children.Clear();
-            var total = (data.Timeline.EndUtc - data.Timeline.StartUtc).TotalSeconds;
+            // Show a full 24-hour day; future hours have no recorded state.
+            var total = TimeSpan.FromDays(1).TotalSeconds;
             if (total > 0) foreach (var segment in segments)
             {
-                var rectangle = new Rectangle { Width = Math.Max(0, 720 * (segment.EndUtc - segment.StartUtc).TotalSeconds / total), Height = 28,
-                    Fill = segment.Kind switch { "active" => Brushes.ForestGreen, "idle" => Brushes.Goldenrod, _ => Brushes.LightGray },
+                var rectangle = new Rectangle { Width = Math.Max(0, 960 * (segment.EndUtc - segment.StartUtc).TotalSeconds / total), Height = 28,
+                    Fill = segment.Kind switch { "active" => Brushes.ForestGreen, _ => Brushes.Goldenrod },
                     ToolTip = $"{Stamp(segment.StartUtc)} — {Stamp(segment.EndUtc)}: {Label(segment.Kind)}" };
-                Canvas.SetLeft(rectangle, 720 * (segment.StartUtc - data.Timeline.StartUtc).TotalSeconds / total);
+                Canvas.SetLeft(rectangle, 960 * (segment.StartUtc - data.Timeline.StartUtc).TotalSeconds / total);
+                Canvas.SetTop(rectangle, 20);
                 TimelineCanvas.Children.Add(rectangle);
             }
-            if (total > 0) foreach (var marker in data.Timeline.ReferenceMarkers ?? [])
+            if (total > 0) for (var elapsed = 0d; elapsed < total; elapsed += 3600)
             {
-                var line = new Rectangle { Width = 2, Height = 34, Fill = Brushes.RoyalBlue, ToolTip = $"Справочная отметка: {Stamp(marker.TimeUtc)}" };
-                Canvas.SetLeft(line, 720 * (marker.TimeUtc - data.Timeline.StartUtc).TotalSeconds / total);
-                TimelineCanvas.Children.Add(line);
+                var tick = data.Timeline.StartUtc.AddSeconds(elapsed);
+                var label = new TextBlock { Text = TimeZoneInfo.ConvertTime(tick, zone).ToString("HH:mm"), FontSize = 10 };
+                Canvas.SetLeft(label, 960 * elapsed / total);
+                TimelineCanvas.Children.Add(label);
             }
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or JsonException or TimeZoneNotFoundException or InvalidTimeZoneException or Microsoft.Data.Sqlite.SqliteException)
@@ -271,6 +338,7 @@ public partial class MainWindow : Window
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_systemEnding) return;
+        if (!_exitRequested && _monitoring) { e.Cancel = true; _diagnosticsUnlocked = false; MainTabs.SelectedItem = ActivityTab; Hide(); return; }
         if (_allowClose || !_monitoring) return;
         e.Cancel = true;
         _heartbeatTimer.Stop();
@@ -300,7 +368,7 @@ public partial class MainWindow : Window
         if (e.Reason == SessionSwitchReason.SessionLock)
         {
             var at = DateTimeOffset.UtcNow; _locked = true; QueueMarker("system.lock");
-            Dispatcher.BeginInvoke(() => _lockStartedUtc = at);
+            Dispatcher.BeginInvoke(() => { _lockStartedUtc = at; _diagnosticsUnlocked = false; MainTabs.SelectedItem = ActivityTab; });
         }
         else if (e.Reason == SessionSwitchReason.SessionUnlock)
         {

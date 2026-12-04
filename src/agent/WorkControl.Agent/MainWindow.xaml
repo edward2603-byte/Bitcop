@@ -1,6 +1,6 @@
 <Window x:Class="WorkControl.Agent.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="WorkControl — тестовый агент" Width="860" Height="720" MinWidth="600" MinHeight="480">
-  <TabControl>
-  <TabItem Header="Моя активность">
+  <TabControl x:Name="MainTabs" SelectionChanged="MainTabs_SelectionChanged">
+  <TabItem x:Name="ActivityTab" Header="Моя активность">
     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24">
       <TextBlock FontSize="22" FontWeight="Bold" Text="Активность этого компьютера" />
       <TextBlock TextWrapping="Wrap" Margin="0,8" Text="Техническая оценка по данным сервера, не табель и не оценка сотрудника. Первые и последние сигналы не означают приход или уход." />
@@ -8,13 +8,13 @@
       <TextBlock x:Name="SyncText" TextWrapping="Wrap" Margin="0,4" />
       <TextBlock x:Name="SummaryText" TextWrapping="Wrap" Margin="0,8" FontSize="15" />
       <TextBlock x:Name="ZoneText" TextWrapping="Wrap" Margin="0,4" />
-      <TextBlock Text="Зелёный — активность; жёлтый — неактивность; серый — нет данных. Синие линии — только справочные отметки графика." Margin="0,8" TextWrapping="Wrap" />
-      <ScrollViewer HorizontalScrollBarVisibility="Auto"><Canvas x:Name="TimelineCanvas" Width="720" Height="34" Background="#e5e7eb" /></ScrollViewer>
+      <TextBlock Text="Зелёный — активность; жёлтый — неактивность, включая периоды без сигналов по принятому правилу." Margin="0,8" TextWrapping="Wrap" />
+        <ScrollViewer HorizontalScrollBarVisibility="Auto"><Canvas x:Name="TimelineCanvas" Width="960" Height="50" Background="White" /></ScrollViewer>
       <TextBlock Text="Подробные интервалы" FontWeight="Bold" Margin="0,12,0,4" />
       <ItemsControl x:Name="SegmentsList"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,3" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
     </StackPanel></ScrollViewer>
   </TabItem>
-  <TabItem Header="Подключение и диагностика"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24">
+  <TabItem x:Name="DiagnosticsTab" Header="Подключение и диагностика 🔒"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24">
     <TextBlock FontSize="20" FontWeight="SemiBold" Text="Тестовый агент WorkControl" />
     <TextBlock x:Name="DescriptionText" Margin="0,8,0,16" TextWrapping="Wrap" Text="Передаёт состояние активности, исходную длительность простоя и доступные события блокировки и сна Windows. Сбор экранов, сайтов и содержимого ввода отсутствует." />
     <TextBlock Text="Адрес API" />

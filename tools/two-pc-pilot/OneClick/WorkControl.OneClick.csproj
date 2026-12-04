@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Установить_WorkControl</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(PackageZip)" LogicalName="WorkControl.ClientPackage.zip" />
+  </ItemGroup>
+  <Target Name="CheckPackage" BeforeTargets="PrepareForBuild" Condition="'$(PackageZip)' == '' Or !Exists('$(PackageZip)')">
+    <Error Text="PackageZip must point to a verified client archive." />
+  </Target>
+</Project>

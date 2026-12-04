@@ -10,6 +10,7 @@ public sealed class WorkControlDbContext(DbContextOptions<WorkControlDbContext> 
 {
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<WorkGroup> WorkGroups => Set<WorkGroup>();
+    public DbSet<Department> Departments => Set<Department>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<AgentEvent> AgentEvents => Set<AgentEvent>();
@@ -44,12 +45,26 @@ public sealed class WorkControlDbContext(DbContextOptions<WorkControlDbContext> 
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Name).HasMaxLength(256).IsRequired();
             entity.HasOne(x => x.Organization).WithMany(x => x.Groups).HasForeignKey(x => x.OrganizationId);
+            entity.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<Department>(entity =>
+        {
+            entity.ToTable("Departments");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(256).IsRequired();
+            entity.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<Employee>(entity =>
         {
             entity.ToTable("Employees");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.DisplayName).HasMaxLength(256).IsRequired();
+            entity.Property(x => x.LastName).HasMaxLength(80);
+            entity.Property(x => x.FirstName).HasMaxLength(80);
+            entity.Property(x => x.MiddleName).HasMaxLength(80);
+            entity.Property(x => x.JobTitle).HasMaxLength(256);
+            entity.Property(x => x.Phone).HasMaxLength(64);
+            entity.Property(x => x.Email).HasMaxLength(256);
             entity.HasOne(x => x.WorkGroup).WithMany(x => x.Employees).HasForeignKey(x => x.WorkGroupId);
         });
         modelBuilder.Entity<Device>(entity =>
