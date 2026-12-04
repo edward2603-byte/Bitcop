@@ -18,7 +18,6 @@ namespace WorkControl.PilotClientSetup;
 
 public partial class MainWindow : Window
 {
-    private const string ClientIp = "192.168.1.41";
     private const string ServerIp = "192.168.1.215";
     private const string ServerName = "workcontrol-pilot.test";
     private const int Port = 27520;
@@ -71,8 +70,6 @@ public partial class MainWindow : Window
             var agent = Path.GetFullPath(Path.Combine(root, "agent", "WorkControl.Agent.exe"));
             foreach (var required in new[] { certPath, hostSetup, agent, Path.GetFullPath(Path.Combine(root, "CLIENT_START.cmd")), Path.GetFullPath(Environment.ProcessPath!) })
                 if (!paths.Contains(required)) throw new InvalidOperationException("Не хватает обязательного файла в манифесте.");
-            if (!NetworkInterface.GetAllNetworkInterfaces().SelectMany(n => n.GetIPProperties().UnicastAddresses).Any(a => a.Address.Equals(IPAddress.Parse(ClientIp))))
-                throw new InvalidOperationException("Этот компьютер не имеет ожидаемого адреса 192.168.1.41. Настройки не изменены.");
             var certificateBytes = await File.ReadAllBytesAsync(certPath);
             var actualHash = Convert.ToHexString(SHA256.HashData(certificateBytes));
             if (!actualHash.Equals(expectedCertificateHash, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Отпечаток открытого сертификата не совпадает с манифестом.");

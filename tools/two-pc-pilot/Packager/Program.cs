@@ -8,14 +8,17 @@ Console.OutputEncoding = Encoding.UTF8;
 var repo = Directory.GetCurrentDirectory();
 if (!File.Exists(Path.Combine(repo, "manager.bat"))) { Console.Error.WriteLine("Запустите сборку из корня проекта WorkControl."); return 1; }
 var release = Path.Combine(repo, "release", "two-pc-pilot");
-if (args.Length == 2 && (args[0] == "--build" || args[0] == "--build-new" || args[0] == "--compact") && Guid.TryParseExact(args[1], "N", out _))
+var currentBuild = args.Length == 1 && args[0] == "--current";
+if (currentBuild)
+    release = Path.Combine(repo, "release", "current", "package-work");
+else if (args.Length == 2 && (args[0] == "--build" || args[0] == "--build-new" || args[0] == "--compact") && Guid.TryParseExact(args[1], "N", out _))
     release = Path.Combine(release, "builds", args[1]);
 else if (args.Length > 0 && !(args.Length == 1 && args[0] == "--feedback"))
 {
     Console.Error.WriteLine("Используйте --feedback или --build <идентификатор сборки>.");
     return 1;
 }
-var zipPath = Path.Combine(release, args.Length > 0 && args[0] == "--feedback" ? "CLIENT_WORKCONTROL_FEEDBACK.zip" : args.Length > 0 && args[0] == "--build-new" ? "CLIENT_WORKCONTROL_UPDATED.zip" : args.Length > 0 && args[0] == "--compact" ? "CLIENT_WORKCONTROL_COMPACT.zip" : "CLIENT_WORKCONTROL.zip");
+var zipPath = Path.Combine(release, currentBuild ? "CLIENT_WORKCONTROL.zip" : args.Length > 0 && args[0] == "--feedback" ? "CLIENT_WORKCONTROL_FEEDBACK.zip" : args.Length > 0 && args[0] == "--build-new" ? "CLIENT_WORKCONTROL_UPDATED.zip" : args.Length > 0 && args[0] == "--compact" ? "CLIENT_WORKCONTROL_COMPACT.zip" : "CLIENT_WORKCONTROL.zip");
 if (File.Exists(zipPath)) { Console.Error.WriteLine("Клиентский архив уже существует. Перезапись запрещена."); return 1; }
 var certificatePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkControl", "Pilot2PC", "certificate", "server.cer");
 var stage = Path.Combine(release, "package-staging-" + Guid.NewGuid().ToString("N"));
@@ -26,8 +29,8 @@ try
         throw new InvalidOperationException("Открытый сертификат не соответствует тестовому серверу.");
     Directory.CreateDirectory(stage);
     CopyDirectory(Path.Combine(release, args.Length > 0 && args[0] == "--feedback" ? "agent-feedback" : "agent"), Path.Combine(stage, "agent"));
-    CopyDirectory(Path.Combine(release, args.Length > 0 && args[0] == "--compact" ? "compact-client-setup" : "client-setup"), Path.Combine(stage, "setup"));
-    CopyDirectory(Path.Combine(release, args.Length > 0 && args[0] == "--compact" ? "compact-hosts-setup" : "hosts-setup"), Path.Combine(stage, "hosts-setup"));
+    CopyDirectory(Path.Combine(release, currentBuild || args.Length > 0 && args[0] == "--compact" ? "compact-client-setup" : "client-setup"), Path.Combine(stage, "setup"));
+    CopyDirectory(Path.Combine(release, currentBuild || args.Length > 0 && args[0] == "--compact" ? "compact-hosts-setup" : "hosts-setup"), Path.Combine(stage, "hosts-setup"));
     CopyDirectory(Path.Combine(release, "managed-setup"), Path.Combine(stage, "managed-setup"));
     foreach (var file in new[] { "CLIENT_START.cmd", "CLIENT_REAL_TEST.cmd", "CLIENT_SETUP.cmd", "CLIENT_UNINSTALL.cmd" })
     {

@@ -34,5 +34,6 @@ it('показывает только часы и минуты периода б
   const start = new Date('2026-12-01T10:15:00Z').toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const end = new Date('2026-12-01T10:20:00Z').toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   expect(screen.getByText(`${start}–${end}`)).toBeInTheDocument();
+  expect(screen.getByText(`${start}–${end}`).parentElement).toBe(screen.getByText('Совещание').parentElement);
   expect(screen.queryByText(/Примерно/)).not.toBeInTheDocument();
 });

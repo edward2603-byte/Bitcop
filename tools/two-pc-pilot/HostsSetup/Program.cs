@@ -5,7 +5,6 @@ using WorkControl.PilotHostsSetup;
 
 Console.OutputEncoding = Encoding.UTF8;
 const string serverAddress = "192.168.1.215";
-const string clientAddress = "192.168.1.41";
 const string testName = "workcontrol-pilot.test";
 const string tag = "# WorkControl-Pilot2PC";
 if (args.Length > 1 || (args.Length == 1 && args[0] is not ("--client" or "--rollback-client")))
@@ -14,7 +13,7 @@ if (args.Length > 1 || (args.Length == 1 && args[0] is not ("--client" or "--rol
     return 1;
 }
 var rollback = args.Length == 1 && args[0] == "--rollback-client";
-var expectedLocalAddress = args.Length == 1 ? clientAddress : serverAddress;
+var isClient = args.Length == 1;
 var identity = WindowsIdentity.GetCurrent();
 if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
 {
@@ -23,9 +22,8 @@ if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
 }
 try
 {
-    if (!rollback && !System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-        .SelectMany(x => x.GetIPProperties().UnicastAddresses)
-        .Any(x => x.Address.Equals(IPAddress.Parse(expectedLocalAddress))))
+    if (!PilotAddressPolicy.IsAllowed(isClient, rollback, System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+        .SelectMany(x => x.GetIPProperties().UnicastAddresses).Select(x => x.Address), IPAddress.Parse(serverAddress)))
         throw new InvalidOperationException("Адрес компьютера изменился; настройка остановлена.");
 
     var hosts = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers", "etc", "hosts");

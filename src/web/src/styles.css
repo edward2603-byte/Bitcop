@@ -49,6 +49,9 @@ table { border-collapse: collapse; width: 100%; min-width: 1030px; font-size: 14
 .employee-form button { color: #087fae; cursor: pointer; }
 .enrollment-code { display: flex; align-items: center; gap: 12px; padding: 13px 18px; background: #eefaf3; border-bottom: 1px solid #c9e7d3; }.enrollment-code code { user-select: all; overflow-wrap: anywhere; }.enrollment-code span { margin-left: auto; color: #587166; }
 .admin-message { margin: 12px 18px; color: #365a45; }.pending-list > div { display: grid; grid-template-columns: 1fr 160px minmax(240px, 1fr) auto auto; align-items: center; gap: 10px; padding: 12px 18px; border-top: 1px solid #e7edf2; }
+.idle-explanation-row { margin: 2px 0 2px 12px; color: #365a45; line-height: 1.25; }
+.idle-explanation-period { white-space: nowrap; }
+.idle-explanation-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pending-list select, .pending-list button { border: 1px solid #c8d3df; background: #fff; border-radius: 5px; padding: 7px 9px; }.pending-list button { cursor: pointer; color: #087fae; }.pending-list .danger { color: #a72b2b; }
 /* Activity timeline is an estimate; events are available as a text list. */
 .timeline-detail { min-width: 260px; max-width: 520px; padding: 8px; white-space: normal; }

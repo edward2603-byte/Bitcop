@@ -31,5 +31,5 @@ export function IdleExplanations({ employeeId }: { employeeId: string }) {
     const timer = window.setInterval(() => void load(), 10_000);
     return () => { active = false; window.clearInterval(timer); };
   }, [open, employeeId]);
-  return <details onToggle={event => setOpen(event.currentTarget.open)}><summary>Пояснения неактивности</summary>{message && <p className="admin-message" role="status">{message}</p>}{rows.map(row => <div className="admin-message" key={row.eventId}><p>{periodLabel(row)}</p><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{row.status === 'pending' ? 'Ожидает ответа' : row.status === 'dismissed' ? 'Без ответа' : row.text}</p></div>)}</details>;
+  return <details onToggle={event => setOpen(event.currentTarget.open)}><summary>Пояснения неактивности</summary>{message && <p className="admin-message" role="status">{message}</p>}{rows.map(row => <div className="idle-explanation-row" key={row.eventId}><span className="idle-explanation-period">{periodLabel(row)}</span><span aria-hidden="true"> — </span><span className="idle-explanation-text">{row.status === 'pending' ? 'Ожидает ответа' : row.status === 'dismissed' ? 'Без ответа' : row.text}</span></div>)}</details>;
 }

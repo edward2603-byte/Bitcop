@@ -8,7 +8,7 @@ namespace WorkControl.OneClick;
 
 public partial class App : Application
 {
-    private const string ExpectedSha256 = "32EF2CD92A7DAA200CB84F7710AC7CB8591E5D87CE5BC4CE115CB4A9EA3E233A";
+    private const string ExpectedSha256 = "5130FD15810C475B50EE84E0D77207384756AADA44289BCE9B300FB4E2F0074E";
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
