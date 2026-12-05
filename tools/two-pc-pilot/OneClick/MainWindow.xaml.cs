@@ -28,15 +28,21 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { StatusText.Text = "Не удалось проверить установку: " + ex.Message; }
     }
-    private void Install_Click(object sender, RoutedEventArgs e)
+    private async void Install_Click(object sender, RoutedEventArgs e)
     {
+        if (!IsEnabled) return;
+        string? setup = null;
+        IsEnabled = false;
         try
         {
-            var setup = App.ExtractPackage();
+            setup = await Task.Run(App.ExtractPackage);
             using var child = Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(setup)! }) ?? throw new InvalidOperationException("Не удалось открыть установку.");
             StatusText.Text = "Открыто окно установки. Следуйте подсказкам в нём.";
+            await child.WaitForExitAsync();
+            RefreshStatus();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.Cryptography.CryptographicException or System.ComponentModel.Win32Exception or ArgumentException) { StatusText.Text = "Установка не запущена: " + ex.Message; }
+        finally { if (setup is not null) App.TryCleanupPackage(setup); IsEnabled = true; }
     }
     private void Remove_Click(object sender, RoutedEventArgs e)
     {

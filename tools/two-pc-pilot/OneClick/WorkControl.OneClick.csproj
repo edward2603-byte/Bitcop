@@ -8,8 +8,14 @@
     <AssemblyName>Установить_WorkControl</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../Packaging/WorkControl.Packaging.csproj" />
     <EmbeddedResource Include="$(PackageZip)" LogicalName="WorkControl.ClientPackage.zip" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)ClientPackage.sha256" LogicalName="WorkControl.ClientPackage.sha256" />
   </ItemGroup>
+  <Target Name="GeneratePackageHash" BeforeTargets="PrepareResources" DependsOnTargets="CheckPackage">
+    <GetFileHash Files="$(PackageZip)" Algorithm="SHA256"><Output TaskParameter="Items" ItemName="HashedPackage" /></GetFileHash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)ClientPackage.sha256" Lines="@(HashedPackage->'%(FileHash)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
   <Target Name="CheckPackage" BeforeTargets="PrepareForBuild" Condition="'$(PackageZip)' == '' Or !Exists('$(PackageZip)')">
     <Error Text="PackageZip must point to a verified client archive." />
   </Target>

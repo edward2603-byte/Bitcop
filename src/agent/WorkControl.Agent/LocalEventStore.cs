@@ -28,6 +28,9 @@ public sealed class LocalEventStore(string databasePath)
         using var command = connection.CreateCommand();
         command.CommandText = "CREATE TABLE IF NOT EXISTS PendingEvents (EventId TEXT PRIMARY KEY, AgentId TEXT NOT NULL, EventType TEXT NOT NULL, OccurredAtUtc TEXT NOT NULL, PayloadJson TEXT NOT NULL); CREATE TABLE IF NOT EXISTS IdlePeriods (Id TEXT PRIMARY KEY, Status TEXT NOT NULL, PayloadJson TEXT NOT NULL);";
         command.ExecuteNonQuery();
+        using var index = connection.CreateCommand();
+        index.CommandText = "CREATE INDEX IF NOT EXISTS IX_PendingEvents_Time ON PendingEvents(OccurredAtUtc);";
+        index.ExecuteNonQuery();
         RemoveDeliveredAnswersIfQueueEmpty(connection);
     }
 
@@ -82,12 +85,28 @@ public sealed class LocalEventStore(string databasePath)
         command.ExecuteNonQuery();
     }
 
-    public IReadOnlyList<AgentControlEvent> GetPending()
+    public int GetPendingCount()
     {
+        using var connection = Open(); using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM PendingEvents;";
+        return checked(Convert.ToInt32(command.ExecuteScalar()));
+    }
+
+    public string? GetLastDeliveryEventType()
+    {
+        using var connection = Open(); using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EventType FROM PendingEvents WHERE EventType IN ('delivery.unavailable', 'delivery.restored') ORDER BY OccurredAtUtc DESC LIMIT 1;";
+        return command.ExecuteScalar() as string;
+    }
+
+    public IReadOnlyList<AgentControlEvent> GetPending(int limit = int.MaxValue)
+    {
+        if (limit <= 0) throw new ArgumentOutOfRangeException(nameof(limit));
         var items = new List<AgentControlEvent>();
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT EventId, AgentId, EventType, OccurredAtUtc, PayloadJson FROM PendingEvents ORDER BY OccurredAtUtc;";
+        command.CommandText = "SELECT EventId, AgentId, EventType, OccurredAtUtc, PayloadJson FROM PendingEvents ORDER BY OccurredAtUtc LIMIT $limit;";
+        command.Parameters.AddWithValue("$limit", limit);
         using var reader = command.ExecuteReader();
         while (reader.Read()) items.Add(new AgentControlEvent(Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2), DateTimeOffset.Parse(reader.GetString(3)), reader.GetString(4)));
         return items;

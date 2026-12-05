@@ -17,6 +17,7 @@ config/server.local.env
 *.db-shm
 *.db-wal
 release/
+artifacts/
 .tools/
 .build-history/
 

@@ -120,6 +120,79 @@ public sealed class AgentBehaviorTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(responseFactory(request));
     }
 
+    [Fact]
+    public async Task Samples_are_saved_while_an_earlier_delivery_is_waiting_for_server()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"workcontrol-sampling-{Guid.NewGuid():N}.db");
+        try
+        {
+            var store = new LocalEventStore(path); store.Initialize();
+            var coordinator = new ActivityCaptureCoordinator(store);
+            var handler = new PausedFirstRequestHandler();
+            using var http = new HttpClient(handler);
+            var dispatcher = new AgentEventDispatcher(http, store);
+            var start = DateTimeOffset.UtcNow;
+            var samples = Enumerable.Range(0, 3).Select(i => new AgentControlEvent(Guid.NewGuid(), "test", "activity.status", start.AddSeconds(i * 30), "{}")).ToArray();
+
+            Assert.True(coordinator.QueueAndTryBeginDelivery(samples[0]));
+            var sending = dispatcher.FlushAsync("http://localhost:5080", new(Guid.NewGuid(), "test"));
+            await handler.RequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(coordinator.QueueAndTryBeginDelivery(samples[1]));
+            Assert.False(coordinator.QueueAndTryBeginDelivery(samples[2]));
+            Assert.Equal(samples.Select(s => s.EventId), store.GetPending().Select(s => s.EventId));
+
+            handler.ReleaseRequest.TrySetResult();
+            await sending.WaitAsync(TimeSpan.FromSeconds(10));
+            coordinator.Complete();
+            Assert.False(coordinator.IsBusy);
+            Assert.Empty(store.GetPending());
+            Assert.Equal(samples.Select(s => s.EventId), handler.ReceivedIds);
+        }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
+    }
+
+    private sealed class PausedFirstRequestHandler : HttpMessageHandler
+    {
+        public TaskCompletionSource RequestStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseRequest { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public List<Guid> ReceivedIds { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            using var payload = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            ReceivedIds.Add(payload.RootElement.GetProperty("eventId").GetGuid());
+            if (ReceivedIds.Count == 1)
+            {
+                RequestStarted.TrySetResult();
+                await ReleaseRequest.Task.WaitAsync(cancellationToken);
+            }
+            return Acknowledge(request);
+        }
+    }
+
+    [Fact]
+    public async Task Bounded_queue_batches_survive_interruption_and_resume_without_losing_events()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"workcontrol-batches-{Guid.NewGuid():N}.db");
+        try
+        {
+            var store = new LocalEventStore(path); store.Initialize(); var start = DateTimeOffset.UtcNow.AddDays(-1);
+            var events = Enumerable.Range(0, 600).Select(i => new AgentControlEvent(Guid.NewGuid(), "synthetic", "activity.status", start.AddSeconds(i), "{}")).ToArray();
+            foreach (var item in events) store.Enqueue(item);
+            Assert.Equal(600, store.GetPendingCount()); Assert.Equal(256, store.GetPending(256).Count);
+            var calls = 0;
+            using (var broken = new HttpClient(new StubHttpHandler(request => ++calls == 258 ? throw new HttpRequestException("synthetic outage") : Acknowledge(request))))
+                await Assert.ThrowsAsync<HttpRequestException>(() => new AgentEventDispatcher(broken, store).FlushAsync("http://localhost:5080", new(Guid.NewGuid(), "synthetic")));
+            Assert.Equal(343, store.GetPendingCount());
+            var restarted = new LocalEventStore(path); restarted.Initialize();
+            Assert.Equal(events.Skip(257).Select(e => e.EventId), restarted.GetPending().Select(e => e.EventId));
+            using var online = new HttpClient(new StubHttpHandler(Acknowledge));
+            await new AgentEventDispatcher(online, restarted).FlushAsync("http://localhost:5080", new(Guid.NewGuid(), "synthetic"));
+            Assert.Equal(0, restarted.GetPendingCount());
+        }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
+    }
+
     private static HttpResponseMessage Acknowledge(HttpRequestMessage request)
     {
         using var payload = System.Text.Json.JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());

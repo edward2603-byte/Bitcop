@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _idleTimer;
     private readonly Guid _observationSessionId = Guid.NewGuid();
     private readonly DateTimeOffset _sessionStartedUtc = DateTimeOffset.UtcNow;
-    private bool _isSending;
+    private readonly ActivityCaptureCoordinator _captureCoordinator;
     private bool _monitoring;
     private volatile bool _locked;
     private bool _deliveryUnavailable;
@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private bool _questionOpen;
     private bool _systemEnding;
     private long _activityRequestNumber;
+    private CancellationTokenSource? _activityCancellation;
     private DateTimeOffset? _lastSuccessfulSync;
     private DateTimeOffset? _lockStartedUtc;
     private DateTimeOffset? _suspendStartedUtc;
@@ -60,8 +61,9 @@ public partial class MainWindow : Window
             DescriptionText.Text = "РЕАЛЬНЫЙ ТЕСТ: передаются состояние активности, простой и события блокировки и сна Windows. Сбор экранов, сайтов, нажатий клавиш и содержимого ввода отсутствует. Закрытие окна сворачивает программу в трей; остановка доступна в меню значка.";
         }
         _store.Initialize();
+        _captureCoordinator = new ActivityCaptureCoordinator(_store);
         _idlePeriod = _store.GetPendingIdlePeriod();
-        _deliveryUnavailable = _store.GetPending().LastOrDefault(x => x.EventType is "delivery.unavailable" or "delivery.restored")?.EventType == "delivery.unavailable";
+        _deliveryUnavailable = _store.GetLastDeliveryEventType() == "delivery.unavailable";
         _activityOptions = ActivityOptions.Load();
         _dispatcher = new AgentEventDispatcher(_httpClient, _store);
         var settings = AgentSettings.Load();
@@ -102,13 +104,14 @@ public partial class MainWindow : Window
                     DescriptionText.Text += " Внимание: уведомления Windows недоступны; блокировки и сон могут не фиксироваться.";
                 }
             }
-            if (HasCredential()) { QueueMarker("agent.start"); await SendControlEventAsync(isManual: false); }
-            else StatusText.Text = "Введите одноразовый код, созданный администратором. Секрет агента будет защищён Windows DPAPI.";
             _heartbeatTimer.Start();
             _idleTimer.Start();
+            if (HasCredential()) { QueueMarker("agent.start"); await SendControlEventAsync(isManual: false); }
+            else StatusText.Text = "Введите одноразовый код, созданный администратором. Секрет агента будет защищён Windows DPAPI.";
             await RefreshMyActivityAsync();
         };
         Closing += OnClosing;
+        IsVisibleChanged += (_, _) => { if (!IsVisible) { ++_activityRequestNumber; _activityCancellation?.Cancel(); } };
         Closed += (_, _) => { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayImage.Dispose(); _heartbeatTimer.Stop(); _idleTimer.Stop(); _monitoring = false; SystemEvents.SessionSwitch -= OnSessionSwitch; SystemEvents.PowerModeChanged -= OnPowerModeChanged; };
     }
 
@@ -133,6 +136,7 @@ public partial class MainWindow : Window
     private void ShowActivity()
     {
         _diagnosticsUnlocked = false; MainTabs.SelectedItem = ActivityTab; Show(); WindowState = WindowState.Normal; Activate();
+        if (_monitoring) _ = RefreshMyActivityAsync();
     }
     private void RequestAdminExit()
     {
@@ -154,14 +158,21 @@ public partial class MainWindow : Window
 
     private bool HasCredential()
     {
+        // The one-second idle timer must not read JSON and decrypt DPAPI every tick.
+        // Sending/enrollment still read and validate the actual credential.
+        if (DateTimeOffset.UtcNow < _credentialCheckAfter) return _hasCredential;
         var settings = AgentSettings.Load();
-        return settings.KeyId.HasValue && !string.IsNullOrWhiteSpace(_credentialStore.Load());
+        _hasCredential = settings.KeyId.HasValue && !string.IsNullOrWhiteSpace(_credentialStore.Load());
+        _credentialCheckAfter = DateTimeOffset.UtcNow.AddSeconds(30);
+        return _hasCredential;
     }
+
+    private bool _hasCredential;
+    private DateTimeOffset _credentialCheckAfter;
 
     private async void EnrollButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_isSending) return;
-        _isSending = true;
+        if (!_captureCoordinator.TryBeginExclusive()) return;
         try
         {
             var apiUrl = ApiUrlBox.Text.Trim().TrimEnd('/');
@@ -171,6 +182,7 @@ public partial class MainWindow : Window
             var enrolled = await _dispatcher.EnrollAsync(apiUrl, code);
             new AgentSettings(apiUrl, enrolled.AgentId, enrolled.DeviceId, enrolled.KeyId).Save();
             _credentialStore.Save(enrolled.Secret);
+            _credentialCheckAfter = default;
             QueueMarker("agent.start");
             AgentIdBox.Text = enrolled.AgentId;
             EnrollmentCodeBox.Clear();
@@ -181,7 +193,7 @@ public partial class MainWindow : Window
             StatusText.Text = $"Подключение не выполнено: {error.Message}";
             MessageBox.Show(StatusText.Text, "WorkControl", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        finally { _isSending = false; }
+        finally { _captureCoordinator.Complete(); }
     }
 
     private async void SendButton_Click(object sender, RoutedEventArgs e) => await SendControlEventAsync(isManual: true);
@@ -227,9 +239,8 @@ public partial class MainWindow : Window
 
     private async Task SendControlEventAsync(bool isManual)
     {
-        if (_isSending) { if (isManual) MessageBox.Show("Отправка уже выполняется. Дождитесь её завершения.", "WorkControl", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        _isSending = true;
         var savedLocally = false;
+        var ownsDelivery = false;
         try
         {
             var settings = AgentSettings.Load();
@@ -242,13 +253,19 @@ public partial class MainWindow : Window
             var activityEvent = new AgentControlEvent(
                 Guid.NewGuid(), settings.AgentId, "activity.status", DateTimeOffset.UtcNow,
                 JsonSerializer.Serialize(new { state = activity.State, idleSeconds = activity.IdleSeconds, longAbsence = activity.IsLongAbsence, testMode = AgentProfile.IsRealPilot ? "real" : AgentProfile.IsSyntheticPilot ? "synthetic" : "local", sessionId = _observationSessionId }));
-            _store.Enqueue(activityEvent);
+            ownsDelivery = _captureCoordinator.QueueAndTryBeginDelivery(activityEvent);
             savedLocally = true;
+            if (!ownsDelivery)
+            {
+                if (isManual) MessageBox.Show("Событие сохранено. Отправка уже выполняется.", "WorkControl", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             await _dispatcher.FlushAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret));
             savedLocally = false;
             if (_deliveryUnavailable) { _deliveryUnavailable = false; QueueMarker("delivery.restored"); await _dispatcher.FlushAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret)); }
             _lastSuccessfulSync = DateTimeOffset.Now;
-            await RefreshMyActivityAsync();
+            if (isManual || HistoryDate.SelectedDate is null || HistoryDate.SelectedDate.Value.Date == DateTime.Today)
+                await RefreshMyActivityAsync();
 
             var activityLabel = activity.State switch
             {
@@ -266,12 +283,12 @@ public partial class MainWindow : Window
             if (savedLocally && !_deliveryUnavailable && (error is TaskCanceledException || error is HttpRequestException { StatusCode: null })) { _deliveryUnavailable = true; QueueMarker("delivery.unavailable"); }
             StatusText.Text = savedLocally ? $"Доставка не завершена. Событие сохранено локально: {error.Message}" : $"Не удалось завершить операцию: {error.Message}";
             var pendingMessage = "Состояние локальной очереди неизвестно.";
-            try { pendingMessage = $"Есть несинхронизированные события: {_store.GetPending().Count}."; }
+            try { pendingMessage = $"Есть несинхронизированные события: {_store.GetPendingCount()}."; }
             catch (Exception queueError) when (queueError is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { }
             SyncText.Text = $"Сервер недоступен или доставка не завершена. {pendingMessage} Последняя синхронизация: {_lastSuccessfulSync?.ToString("dd.MM.yyyy HH:mm:ss") ?? "нет данных"}. Сводка может устареть.";
             if (isManual) MessageBox.Show(StatusText.Text, "WorkControl", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        finally { _isSending = false; }
+        finally { if (ownsDelivery) _captureCoordinator.Complete(); }
     }
 
     private async void HistoryDate_Changed(object sender, SelectionChangedEventArgs e)
@@ -290,6 +307,10 @@ public partial class MainWindow : Window
 
     private async Task RefreshMyActivityAsync()
     {
+        if (!IsVisible || WindowState == WindowState.Minimized || _locked || MainTabs.SelectedItem != ActivityTab) return;
+        _activityCancellation?.Cancel();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        _activityCancellation = cancellation;
         var requestNumber = ++_activityRequestNumber;
         try
         {
@@ -297,9 +318,9 @@ public partial class MainWindow : Window
             var secret = _credentialStore.Load();
             if (!settings.KeyId.HasValue || string.IsNullOrEmpty(secret)) { SyncText.Text = "Подключите этот компьютер и дождитесь одобрения администратора."; return; }
             var selected = HistoryDate.SelectedDate is { } date ? DateOnly.FromDateTime(date) : (DateOnly?)null;
-            var data = await MyActivityClient.LoadAsync(_httpClient, settings.ApiUrl, new(settings.KeyId.Value, secret), selected);
+            var data = await MyActivityClient.LoadAsync(_httpClient, settings.ApiUrl, new(settings.KeyId.Value, secret), selected, cancellation.Token);
             if (requestNumber != _activityRequestNumber) return;
-            var pending = _store.GetPending().Count;
+            var pending = _store.GetPendingCount();
             SyncText.Text = $"Серверная сводка. Ожидают отправки: {pending}. Последняя синхронизация: {_lastSuccessfulSync?.ToString("dd.MM.yyyy HH:mm:ss") ?? "нет данных"}." + (pending > 0 ? " Есть несинхронизированные события; сводка неполная." : "");
             var zone = data.Timeline.TimeZone is { Length: > 0 } id ? TimeZoneInfo.FindSystemTimeZoneById(id) : TimeZoneInfo.Utc;
             string Stamp(DateTimeOffset? value) => value.HasValue ? TimeZoneInfo.ConvertTime(value.Value, zone).ToString("dd.MM.yyyy HH:mm:ss") : "нет данных";
@@ -333,6 +354,7 @@ public partial class MainWindow : Window
         {
             if (requestNumber == _activityRequestNumber) SyncText.Text = $"Сводка недоступна или устарела. Проверьте соединение и одобрение устройства. Последняя синхронизация: {_lastSuccessfulSync?.ToString("dd.MM.yyyy HH:mm:ss") ?? "нет данных"}.";
         }
+        finally { if (ReferenceEquals(_activityCancellation, cancellation)) _activityCancellation = null; }
     }
 
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -344,7 +366,7 @@ public partial class MainWindow : Window
         _heartbeatTimer.Stop();
         QueueMarker("agent.stop");
         _monitoring = false;
-        if (!_isSending)
+        if (!_captureCoordinator.IsBusy)
         {
             try
             {
