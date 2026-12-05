@@ -48,5 +48,29 @@ jobs:
         working-directory: src/web
         run: npm run build
 
+      - name: Сборка всех вспомогательных приложений
+        shell: pwsh
+        run: |
+          $projects = Get-ChildItem tools/two-pc-pilot -Recurse -Filter *.csproj | Where-Object { $_.Directory.Name -ne 'OneClick' }
+          foreach ($project in $projects) {
+            dotnet build $project.FullName -c Release
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          dotnet build tools/PerformanceProbe/WorkControl.PerformanceProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project tools/ArchivePrototype/WorkControl.ArchivePrototype.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Проверка упаковки и распаковки без установки
+        shell: pwsh
+        run: |
+          dotnet run --project tools/PackageProfiles/WorkControl.PackageProfiles.csproj -c Release -- --ci-fixture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $package = Join-Path $PWD 'artifacts/ci-package.zip'
+          dotnet publish tools/two-pc-pilot/OneClick/WorkControl.OneClick.csproj -c Release -r win-x64 --self-contained false "-p:PackageZip=$package" -p:PublishSingleFile=true -o artifacts/manager
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $check = Start-Process -FilePath 'artifacts/manager/Установить_WorkControl.exe' -ArgumentList '--self-test' -WindowStyle Hidden -PassThru -Wait
+          if ($check.ExitCode -ne 0) { exit $check.ExitCode }
+
       - name: Создание тестового пакета агента
         run: dotnet publish src/agent/WorkControl.Agent/WorkControl.Agent.csproj -c Release --no-restore --self-contained false -p:UseAppHost=false -o artifacts/agent
