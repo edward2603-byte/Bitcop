@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using WorkControl.Api.Contracts;
 using WorkControl.Api.Domain;
 using WorkControl.Api.Infrastructure;
@@ -16,22 +17,26 @@ namespace WorkControl.Api.Tests;
 
 public sealed class ApiFlowTests : IAsyncLifetime
 {
+    private readonly Xunit.Abstractions.ITestOutputHelper _output;
+    public ApiFlowTests(Xunit.Abstractions.ITestOutputHelper output) => _output = output;
     private const string Password = "Test-password-123!";
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"workcontrol-api-{Guid.NewGuid():N}.db");
     private WebApplicationFactory<Program>? _factory;
     private HttpClient? _client;
     private Guid _employeeId;
+    private readonly string _keysPath = Path.Combine(Path.GetTempPath(), $"workcontrol-keys-{Guid.NewGuid():N}");
 
     public async Task InitializeAsync()
     {
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            builder.ConfigureLogging(logging => logging.ClearProviders());
             builder.UseEnvironment("Testing")
                 .UseSetting("ConnectionStrings:WorkControl", $"Data Source={_databasePath}")
                 .UseSetting("Database:Provider", "Sqlite")
                 .UseSetting("Database:AutoMigrate", "true")
                 .UseSetting("WorkControl:Mode", "Local")
-                .UseSetting("Security:DataProtectionKeyPath", Path.Combine(Path.GetTempPath(), $"workcontrol-keys-{Guid.NewGuid():N}"));
+                .UseSetting("Security:DataProtectionKeyPath", _keysPath);
         });
         _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
         using var scope = _factory.Services.CreateScope();
@@ -110,6 +115,14 @@ public sealed class ApiFlowTests : IAsyncLifetime
         var rows = await _client.GetFromJsonAsync<List<DashboardRow>>("/api/dashboard");
         Assert.Equal("INTEGRATION-PC", Assert.Single(rows!, row => row.HasDevice).Computer);
         Assert.NotNull(Assert.Single(rows!, row => row.HasDevice).Timeline);
+        var summaries = await _client.GetFromJsonAsync<List<DashboardRow>>("/api/dashboard?includeDetails=false");
+        Assert.All(summaries!, row => Assert.Null(row.Timeline));
+        var summaryRow = Assert.Single(summaries!, row => row.HasDevice);
+        Assert.Equal(enrolled.DeviceId, summaryRow.DeviceId);
+        Assert.Equal(Assert.Single(rows!, row => row.HasDevice).ActiveSeconds, summaryRow.ActiveSeconds);
+        var detailRows = await _client.GetFromJsonAsync<List<DashboardRow>>($"/api/dashboard?includeDetails=true&deviceId={enrolled.DeviceId}");
+        Assert.NotNull(Assert.Single(detailRows!).Timeline);
+        Assert.Empty((await _client.GetFromJsonAsync<List<DashboardRow>>($"/api/dashboard?deviceId={Guid.NewGuid()}"))!);
         Assert.All(Assert.Single(rows!, row => row.HasDevice).Timeline.Segments, segment => Assert.Equal("unknown", segment.Kind));
         var foreignDeviceId = Guid.NewGuid();
         using (var foreignScope = _factory!.Services.CreateScope())
@@ -169,6 +182,18 @@ public sealed class ApiFlowTests : IAsyncLifetime
         explanations = await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/admin/idle-explanations");
         Assert.Equal(2, explanations!.Length);
         Assert.Single(explanations.Where(x => x.GetProperty("status").GetString() == "dismissed"));
+
+        var answered = pendingPeriod with { EventId = Guid.NewGuid(), PayloadJson = $"{{\"idlePeriodId\":\"{periodId}\",\"status\":\"answered\",\"text\":\"Синтетический ответ\"}}" };
+        (await SendAgentEventAsync(enrolled, answered)).EnsureSuccessStatusCode();
+        (await SendAgentEventAsync(enrolled, pendingPeriod with { EventId = Guid.NewGuid(), OccurredAtUtc = DateTimeOffset.UtcNow })).EnsureSuccessStatusCode();
+        explanations = await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>($"/api/admin/idle-explanations?employeeId={_employeeId}");
+        Assert.Equal("answered", Assert.Single(explanations!, x => x.GetProperty("text").GetString() == "Синтетический ответ").GetProperty("status").GetString());
+        var firstPage = await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/admin/idle-explanations?limit=1&offset=0");
+        var secondPage = await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/admin/idle-explanations?limit=1&offset=1");
+        Assert.NotEqual(Assert.Single(firstPage!).GetProperty("eventId").GetGuid(), Assert.Single(secondPage!).GetProperty("eventId").GetGuid());
+        Assert.Empty((await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>($"/api/admin/idle-explanations?employeeId={Guid.NewGuid()}"))!);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/admin/idle-explanations?limit=501")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/admin/idle-explanations?offset=-1")).StatusCode);
 
         using var rotateRequest = new HttpRequestMessage(HttpMethod.Post, "/api/agent/v1/credentials/rotate");
         rotateRequest.Headers.Authorization = new AuthenticationHeaderValue("WorkControl", $"{enrolled.KeyId}.{enrolled.Secret}");
@@ -392,6 +417,44 @@ public sealed class ApiFlowTests : IAsyncLifetime
         var response = await PostCsrfAsync("/api/auth/login", new LoginRequest(email, password));
         response.EnsureSuccessStatusCode();
     }
+
+    [Fact]
+    public async Task Sparse_100_device_31_day_http_reports_preserve_totals_and_details_are_smaller_when_omitted()
+    {
+        var start = DateTimeOffset.UtcNow.Date.AddDays(-31).AddHours(12);
+        using (var scope = _factory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+            for (var index = 0; index < 100; index++)
+            {
+                var device = new Device { Id = Guid.NewGuid(), EmployeeId = _employeeId, AgentId = $"sparse-{index}", ComputerName = $"SYNTHETIC-{index}", Status = DeviceStatuses.Active };
+                db.Devices.Add(device);
+                for (var day = 0; day < 31; day++) for (var sample = 0; sample < 4; sample++)
+                {
+                    var at = new DateTimeOffset(start.AddDays(day).AddSeconds(sample * 30), TimeSpan.Zero);
+                    db.AgentEvents.Add(new AgentEvent { Id = Guid.NewGuid(), DeviceId = device.Id, EventId = Guid.NewGuid(), EventType = "activity.status", OccurredAtUtc = at, ReceivedAtUtc = at,
+                        PayloadJson = sample < 2 ? "{\"state\":\"active\"}" : "{\"state\":\"idle\"}" });
+                }
+            }
+            await db.SaveChangesAsync();
+        }
+        await LoginAsync("admin@test.local", Password);
+        var durations = new List<double>(); long summaryBytes = 0;
+        for (var day = 0; day < 31; day++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            using var response = await _client!.GetAsync($"/api/dashboard?includeDetails=false&date={start.AddDays(day):yyyy-MM-dd}"); response.EnsureSuccessStatusCode();
+            var payload = await response.Content.ReadAsByteArrayAsync(); watch.Stop(); summaryBytes += payload.Length; durations.Add(watch.Elapsed.TotalMilliseconds);
+            var rows = System.Text.Json.JsonSerializer.Deserialize<DashboardRow[]>(payload, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+            Assert.Equal(100, rows.Count(r => r.HasDevice));
+            Assert.All(rows.Where(r => r.HasDevice), r => { Assert.Null(r.Timeline); Assert.Equal(30, r.ActiveSeconds); Assert.Equal(30, r.IdleSeconds); });
+        }
+        var selected = start.ToString("yyyy-MM-dd");
+        var shortBody = await _client!.GetByteArrayAsync($"/api/dashboard?date={selected}&includeDetails=false");
+        var fullBody = await _client.GetByteArrayAsync($"/api/dashboard?date={selected}&includeDetails=true");
+        Assert.True(shortBody.Length < fullBody.Length);
+        _output.WriteLine($"SPARSE TestServer only: 100 devices, 31 days, 12400 events; HTTP queries=31; sumMs={durations.Sum():F1}; empiricalP95Ms={durations.Order().ElementAt(29):F1}; summaryBytes={summaryBytes}; oneDaySummaryBytes={shortBody.Length}; oneDayDetailBytes={fullBody.Length}. Not a full-density or network benchmark.");
+    }
     private async Task<string> GetCsrfAsync() => (await (await _client!.GetAsync("/api/auth/csrf")).Content.ReadFromJsonAsync<CsrfResponse>())!.Token;
     private async Task<HttpResponseMessage> PostCsrfAsync(string path, object? body = null)
     {
@@ -414,6 +477,7 @@ public sealed class ApiFlowTests : IAsyncLifetime
         _client?.Dispose(); _factory?.Dispose();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (File.Exists(_databasePath)) File.Delete(_databasePath);
+        if (Directory.Exists(_keysPath)) Directory.Delete(_keysPath, true);
         return Task.CompletedTask;
     }
 }

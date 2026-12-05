@@ -1,11 +1,32 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 
 const response = (status: number, data?: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => data }) as Response;
 
 describe('защищённая панель WorkControl', () => {
-  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it('останавливает автообновление скрытой вкладки и не опрашивает прошлые даты', async () => {
+    let queries = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith('/api/auth/me')) return response(200, { id: '1', email: 'user@test.local', roles: ['MAIN_USER'] });
+      queries++; return response(200, []);
+    }));
+    render(<App />); await screen.findByText(/Источник: защищённый API/);
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange')); const before = queries;
+    await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+    expect(queries).toBe(before);
+    visibility.mockReturnValue('visible');
+    await act(async () => { fireEvent(document, new Event('visibilitychange')); });
+    expect(queries).toBe(before + 1);
+    await act(async () => { fireEvent.change(screen.getByLabelText('Дата истории (часовой пояс сервера):'), { target: { value: '2026-01-01' } }); });
+    const historical = queries;
+    await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+    expect(queries).toBe(historical);
+  });
 
   it('показывает вход при отсутствии cookie', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(401)));
@@ -18,7 +39,7 @@ describe('защищённая панель WorkControl', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
       if (path.endsWith('/api/auth/me')) return response(200, { id: '1', email: 'user@test.local', roles: ['MAIN_USER'] });
-      if (path.endsWith('/api/dashboard')) return response(200, [{ employee: 'Тестовый Пользователь', group: 'Проектный отдел', computer: 'TEST-PC', lastSeenAtUtc: '2026-11-24T06:00:00Z', status: 'Нет связи', observedSeconds: 60, activeSeconds: 60, idleSeconds: 0, unknownSeconds: 3600, firstSignalUtc: '2026-11-24T06:00:00Z', lastSignalUtc: '2026-11-24T06:00:30Z', activityState: 'Нет данных' }]);
+      if (path.startsWith('/api/dashboard?')) return response(200, [{ employee: 'Тестовый Пользователь', group: 'Проектный отдел', computer: 'TEST-PC', lastSeenAtUtc: '2026-11-24T06:00:00Z', status: 'Нет связи', observedSeconds: 60, activeSeconds: 60, idleSeconds: 0, unknownSeconds: 3600, firstSignalUtc: '2026-11-24T06:00:00Z', lastSignalUtc: '2026-11-24T06:00:30Z', activityState: 'Нет данных' }]);
       return response(404);
     }));
     render(<App />);
@@ -46,7 +67,7 @@ describe('защищённая панель WorkControl', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
       if (path.endsWith('/api/auth/me')) return response(200, { id: '1', email: 'user@test.local', roles: ['MAIN_USER'] });
-      if (path.endsWith('/api/dashboard')) return response(200, [{ employee: 'Новый сотрудник', group: 'Группа', computer: 'Компьютер не подключён', hasDevice: false, lastSeenAtUtc: null, status: 'Компьютер не подключён', observedSeconds: null, activeSeconds: null, idleSeconds: null, unknownSeconds: null, firstSignalUtc: null, lastSignalUtc: null, activityState: 'Нет данных', timeline: null }]);
+      if (path.startsWith('/api/dashboard?')) return response(200, [{ employee: 'Новый сотрудник', group: 'Группа', computer: 'Компьютер не подключён', hasDevice: false, lastSeenAtUtc: null, status: 'Компьютер не подключён', observedSeconds: null, activeSeconds: null, idleSeconds: null, unknownSeconds: null, firstSignalUtc: null, lastSignalUtc: null, activityState: 'Нет данных', timeline: null }]);
       return response(404);
     }));
     render(<App />);
@@ -61,7 +82,7 @@ describe('защищённая панель WorkControl', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
       if (path.endsWith('/api/auth/me')) return response(200, { id: '1', email: 'admin@test.local', roles: ['ADMIN'] });
-      if (path.endsWith('/api/admin/devices/pending') || path.endsWith('/api/admin/employees') || path.endsWith('/api/dashboard')) return response(200, []);
+      if (path.endsWith('/api/admin/devices/pending') || path.endsWith('/api/admin/employees') || path.startsWith('/api/dashboard?')) return response(200, []);
       return response(404);
     }));
     const open = vi.fn(); vi.stubGlobal('open', open);

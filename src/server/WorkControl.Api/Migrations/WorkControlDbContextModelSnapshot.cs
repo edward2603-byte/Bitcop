@@ -198,6 +198,11 @@ namespace WorkControl.Api.Migrations
                     b.Property<DateTimeOffset>("OccurredAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("OccurredAtTicks").HasColumnType("INTEGER");
+                    b.Property<long>("ReceivedAtTicks").HasColumnType("INTEGER");
+                    b.Property<string>("IdlePeriodKey").HasColumnType("TEXT");
+                    b.Property<bool>("IdlePeriodAnswered").HasColumnType("INTEGER");
+
                     b.Property<string>("PayloadJson")
                         .HasColumnType("TEXT");
 
@@ -206,7 +211,11 @@ namespace WorkControl.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DeviceId");
+                    b.HasIndex("DeviceId", "OccurredAtTicks");
+
+                    b.HasIndex("DeviceId", "EventType", "OccurredAtTicks");
+                    b.HasIndex("DeviceId", "IdlePeriodKey", "IdlePeriodAnswered", "OccurredAtTicks", "ReceivedAtTicks")
+                        .HasDatabaseName("IX_AgentEvents_IdlePeriodLatest");
 
                     b.HasIndex("EventId")
                         .IsUnique();

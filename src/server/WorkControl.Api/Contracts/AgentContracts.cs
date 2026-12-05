@@ -28,7 +28,8 @@ public sealed record DashboardRow(
     ScheduledWorkSummary? Schedule,
     bool HasDevice = true,
     Guid? EmployeeId = null,
-    Guid? GroupId = null);
+    Guid? GroupId = null,
+    Guid? DeviceId = null);
 
 public sealed record LoginRequest([property: Required, EmailAddress, MaxLength(256)] string Email, [property: Required, MaxLength(256)] string Password);
 public sealed record CurrentUserResponse(Guid Id, string Email, IReadOnlyList<string> Roles);

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadDashboard, type DashboardRow } from './api/dashboard';
 import { ApiError, approveDevice, getCurrentUser, getEmployees, getPendingDevices, login, logout, revokeDevice, type CurrentUser, type EmployeeOption, type PendingDevice } from './api/auth';
 import './styles.css';
@@ -42,9 +42,23 @@ export default function App() {
   const [state, setState] = useState<'loading' | 'api' | 'error'>('loading'); const [error, setError] = useState(''); const [filter, setFilter] = useState(''); const [onlyOnline, setOnlyOnline] = useState(false); const [lastRefresh, setLastRefresh] = useState<Date | null>(null); const [date, setDate] = useState('');
   const [archived, setArchived] = useState(false);
   const [tab, setTab] = useState('Общая информация по сотрудникам');
+  const pendingRequest = useRef<AbortController | null>(null);
   useEffect(() => { void getCurrentUser().then(setUser).catch(() => setUser(null)).finally(() => setChecking(false)); }, []);
-  const refresh = async () => { setState('loading'); try { setRows(await loadDashboard(date, archived)); setState('api'); setLastRefresh(new Date()); } catch (e) { setRows([]); setError(e instanceof Error ? e.message : 'Ошибка API'); setState('error'); if (e instanceof ApiError && e.status === 401) setUser(null); } };
-  useEffect(() => { if (!user) return; void refresh(); const timer = window.setInterval(() => void refresh(), 10_000); return () => window.clearInterval(timer); }, [user, date, archived]);
+  const refresh = useCallback(async () => {
+    pendingRequest.current?.abort();
+    const request = new AbortController(); pendingRequest.current = request;
+    setState('loading');
+    try { const result = await loadDashboard(date, archived, { signal: request.signal }); if (request.signal.aborted) return; setRows(result); setState('api'); setLastRefresh(new Date()); }
+    catch (e) { if (request.signal.aborted) return; setRows([]); setError(e instanceof Error ? e.message : 'Ошибка API'); setState('error'); if (e instanceof ApiError && e.status === 401) setUser(null); }
+  }, [date, archived]);
+  useEffect(() => {
+    if (!user || window.location.pathname.startsWith('/employees/')) return;
+    void refresh();
+    const visible = () => { if (document.visibilityState === 'hidden') pendingRequest.current?.abort(); else void refresh(); };
+    const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden' && !date && !archived && tab === 'Общая информация по сотрудникам') void refresh(); }, 30_000);
+    document.addEventListener('visibilitychange', visible); window.addEventListener('focus', visible);
+    return () => { window.clearInterval(timer); pendingRequest.current?.abort(); document.removeEventListener('visibilitychange', visible); window.removeEventListener('focus', visible); };
+  }, [user, refresh, date, archived, tab]);
   const visibleRows = useMemo(() => rows.filter(row => `${row.employee} ${row.group} ${row.computer}`.toLowerCase().includes(filter.toLowerCase()) && (!onlyOnline || row.status === 'На связи')), [rows, filter, onlyOnline]);
   if (checking) return <main className="login-page">Проверка сеанса…</main>;
   if (!user) return <Login onSuccess={setUser} />;

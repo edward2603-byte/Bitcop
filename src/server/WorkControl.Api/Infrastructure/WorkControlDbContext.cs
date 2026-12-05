@@ -19,6 +19,43 @@ public sealed class WorkControlDbContext(DbContextOptions<WorkControlDbContext> 
     public DbSet<AgentCredential> AgentCredentials => Set<AgentCredential>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        PrepareEventIndexes();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        PrepareEventIndexes();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void PrepareEventIndexes()
+    {
+        foreach (var entry in ChangeTracker.Entries<AgentEvent>().Where(x => x.State is EntityState.Added or EntityState.Modified))
+        {
+            var item = entry.Entity;
+            item.OccurredAtTicks = item.OccurredAtUtc.UtcTicks;
+            item.ReceivedAtTicks = item.ReceivedAtUtc.UtcTicks;
+            item.IdlePeriodKey = null;
+            item.IdlePeriodAnswered = false;
+            if (item.EventType is not ("idle.period" or "idle.explanation")) continue;
+            try
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(item.PayloadJson ?? "null");
+                if (json.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
+                {
+                    item.IdlePeriodKey = json.RootElement.TryGetProperty("idlePeriodId", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? id.GetString() : item.EventId.ToString("D");
+                    item.IdlePeriodAnswered = !json.RootElement.TryGetProperty("status", out var status) ||
+                        status.ValueKind != System.Text.Json.JsonValueKind.String || status.GetString() == "answered";
+                }
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -84,6 +121,9 @@ public sealed class WorkControlDbContext(DbContextOptions<WorkControlDbContext> 
             entity.Property(x => x.EventType).HasMaxLength(64).IsRequired();
             entity.Property(x => x.PayloadJson).HasColumnType("TEXT");
             entity.HasIndex(x => x.EventId).IsUnique();
+            entity.HasIndex(x => new { x.DeviceId, x.OccurredAtTicks });
+            entity.HasIndex(x => new { x.DeviceId, x.EventType, x.OccurredAtTicks });
+            entity.HasIndex(x => new { x.DeviceId, x.IdlePeriodKey, x.IdlePeriodAnswered, x.OccurredAtTicks, x.ReceivedAtTicks }).HasDatabaseName("IX_AgentEvents_IdlePeriodLatest");
             entity.HasOne(x => x.Device).WithMany(x => x.Events).HasForeignKey(x => x.DeviceId);
         });
         modelBuilder.Entity<UserGroupAccess>(entity =>

@@ -37,15 +37,20 @@ public static class ActivityMetrics
         // A sample is not proof of an interval. Same-state adjacent samples allow only a
         // labelled estimate; transitions, invalid samples and large gaps remain unknown.
         var all = events.ToList();
-        var samples = all.Where(x => x.EventType == "activity.status" && x.OccurredAtUtc >= startOfDay && x.OccurredAtUtc <= now).OrderBy(x => x.OccurredAtUtc).ToList();
-        var segments = ActivityTimeline.Build(all, startOfDay, now, maximumSignalGapSeconds).Segments;
+        return FromTimeline(all, ActivityTimeline.Build(all, startOfDay, now, maximumSignalGapSeconds));
+    }
+
+    public static ActivitySummary FromTimeline(IEnumerable<AgentEvent> events, TimelineResponse timeline)
+    {
+        var samples = events.Where(x => x.EventType == "activity.status" && x.OccurredAtUtc >= timeline.StartUtc && x.OccurredAtUtc <= timeline.EndUtc).Select(x => x.OccurredAtUtc).ToArray();
+        var segments = timeline.Segments;
         var activeTicks = segments.Where(x => x.Kind == "active").Sum(x => (x.EndUtc - x.StartUtc).Ticks);
         var idleTicks = segments.Where(x => x.Kind == "idle").Sum(x => (x.EndUtc - x.StartUtc).Ticks);
         var active = activeTicks / TimeSpan.TicksPerSecond;
         var idle = idleTicks / TimeSpan.TicksPerSecond;
-        var period = (now - startOfDay).Ticks / TimeSpan.TicksPerSecond;
+        var period = (timeline.EndUtc - timeline.StartUtc).Ticks / TimeSpan.TicksPerSecond;
         return new ActivitySummary(active + idle, active, idle, period - active - idle,
-            samples.FirstOrDefault()?.OccurredAtUtc, samples.LastOrDefault()?.OccurredAtUtc);
+            samples.Length == 0 ? null : samples.Min(), samples.Length == 0 ? null : samples.Max());
     }
 
     internal static string? SampleState(string? payload)

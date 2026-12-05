@@ -21,6 +21,7 @@ public static class ActivityTimeline
             .Select(g => new { Time = g.Key, Values = g.Select(x => ActivityMetrics.SampleState(x.PayloadJson)).Distinct().ToArray() })
             .Select(x => new { x.Time, State = x.Values.Length == 1 ? x.Values[0] : null }).ToList();
         var barriers = day.Where(x => ObservationBarriers.Contains(x.EventType)).Select(x => x.OccurredAtUtc).Order().ToList();
+        var barrierIndex = 0;
         var segments = new List<TimelineSegment>();
         void Add(DateTimeOffset from, DateTimeOffset to, string kind)
         {
@@ -33,9 +34,10 @@ public static class ActivityTimeline
         for (var i = 0; i + 1 < samples.Count; i++)
         {
             var a = samples[i]; var b = samples[i + 1];
+            while (barrierIndex < barriers.Count && barriers[barrierIndex] < a.Time) barrierIndex++;
             Add(cursor, a.Time, "unknown");
             var supported = a.State is not null && a.State == b.State && (b.Time - a.Time).TotalSeconds <= maxGapSeconds &&
-                !barriers.Any(time => time >= a.Time && time <= b.Time);
+                (barrierIndex == barriers.Count || barriers[barrierIndex] > b.Time);
             var kind = supported ? a.State!.StartsWith("active|", StringComparison.Ordinal) ? "active" : "idle" : "unknown";
             Add(a.Time, b.Time, kind);
             cursor = b.Time;
@@ -45,6 +47,8 @@ public static class ActivityTimeline
         // Any conflicting signal or lifecycle marker invalidates the pair. Absence of
         // a marker is not evidence that the device slept or was locked.
         var ordered = all.Where(x => ObservationBarriers.Contains(x.EventType)).OrderBy(x => x.OccurredAtUtc).ToList();
+        var activeTimes = all.Where(x => x.EventType == "activity.status" && ActivityMetrics.SampleState(x.PayloadJson)?.StartsWith("active|", StringComparison.Ordinal) == true)
+            .Select(x => x.OccurredAtUtc).Order().ToArray();
         var confirmed = new List<(DateTimeOffset Start, DateTimeOffset End)>();
         for (var i = 0; i + 1 < ordered.Count; i++)
         {
@@ -52,17 +56,23 @@ public static class ActivityTimeline
             if (!((a.EventType == "system.lock" && b.EventType == "system.unlock") || (a.EventType == "system.suspend" && b.EventType == "system.resume"))) continue;
             var identity = ReadIdentity(a.PayloadJson);
             if (identity is null || identity != ReadIdentity(b.PayloadJson) || b.OccurredAtUtc <= a.OccurredAtUtc) continue;
-            if (all.Any(x => x.EventType == "activity.status" && x.OccurredAtUtc > a.OccurredAtUtc && x.OccurredAtUtc < b.OccurredAtUtc && ActivityMetrics.SampleState(x.PayloadJson)?.StartsWith("active|", StringComparison.Ordinal) == true)) continue;
+            var activeIndex = Array.BinarySearch(activeTimes, a.OccurredAtUtc);
+            if (activeIndex < 0) activeIndex = ~activeIndex;
+            else while (activeIndex < activeTimes.Length && activeTimes[activeIndex] <= a.OccurredAtUtc) activeIndex++;
+            if (activeIndex < activeTimes.Length && activeTimes[activeIndex] < b.OccurredAtUtc) continue;
             var from = a.OccurredAtUtc > start ? a.OccurredAtUtc : start;
             var to = b.OccurredAtUtc < end ? b.OccurredAtUtc : end;
             if (to > from) confirmed.Add((from, to));
         }
         var overlaid = new List<TimelineSegment>();
+        var confirmedIndex = 0;
         foreach (var segment in segments)
         {
             var position = segment.StartUtc;
-            foreach (var interval in confirmed.Where(x => x.Start < segment.EndUtc && x.End > segment.StartUtc))
+            while (confirmedIndex < confirmed.Count && confirmed[confirmedIndex].End <= segment.StartUtc) confirmedIndex++;
+            for (var index = confirmedIndex; index < confirmed.Count && confirmed[index].Start < segment.EndUtc; index++)
             {
+                var interval = confirmed[index];
                 var from = interval.Start > position ? interval.Start : position;
                 var to = interval.End < segment.EndUtc ? interval.End : segment.EndUtc;
                 if (from > position) overlaid.Add(new(position, from, segment.Kind));

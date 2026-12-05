@@ -129,6 +129,12 @@ public sealed class AgentEvent
     public required string EventType { get; set; }
     public DateTimeOffset OccurredAtUtc { get; set; }
     public DateTimeOffset ReceivedAtUtc { get; set; }
+    // Exact UTC ticks support indexed range queries in SQLite without changing
+    // the original timestamps (including their offset and sub-second precision).
+    public long OccurredAtTicks { get; set; }
+    public long ReceivedAtTicks { get; set; }
+    public string? IdlePeriodKey { get; set; }
+    public bool IdlePeriodAnswered { get; set; }
     public string? PayloadJson { get; set; }
     public Device? Device { get; set; }
 }

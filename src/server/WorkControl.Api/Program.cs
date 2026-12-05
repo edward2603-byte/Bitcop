@@ -160,6 +160,7 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddScoped<TelemetryService>();
+builder.Services.AddScoped<ActivityQueryService>();
 builder.Services.AddScoped<AgentSecurityService>();
 builder.Services.AddScoped<AuditService>();
 if (!isPilot)
@@ -255,8 +256,8 @@ app.MapGet("/api/auth/me", async (ClaimsPrincipal principal, UserManager<AppUser
     return Results.Ok(new CurrentUserResponse(user.Id, user.Email ?? user.UserName ?? string.Empty, (await userManager.GetRolesAsync(user)).ToArray()));
 }).RequireAuthorization();
 
-app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, bool? archived, ClaimsPrincipal principal, UserManager<AppUser> userManager,
-    WorkControlDbContext db, IConfiguration configuration, CancellationToken ct) =>
+app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, bool? archived, bool? includeDetails, Guid? deviceId, ClaimsPrincipal principal, UserManager<AppUser> userManager,
+    WorkControlDbContext db, ActivityQueryService activityQuery, IConfiguration configuration, CancellationToken ct) =>
 {
     var user = await userManager.GetUserAsync(principal);
     if (user is null || !user.IsActive) return Results.Unauthorized();
@@ -272,23 +273,24 @@ app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, bool? archive
         people = people.Where(x => allowed.Contains(x.WorkGroupId));
     }
     if (groupId.HasValue) { query = query.Where(x => x.Employee!.WorkGroupId == groupId.Value); people = people.Where(x => x.WorkGroupId == groupId.Value); }
-    var devices = await query.Include(x => x.Employee)!.ThenInclude(x => x!.WorkGroup).Include(x => x.Events)
+    if (deviceId.HasValue) { query = query.Where(x => x.Id == deviceId.Value); people = people.Where(_ => false); }
+    var devices = await query.Include(x => x.Employee)!.ThenInclude(x => x!.WorkGroup)
         .OrderBy(x => x.Employee!.DisplayName).ToListAsync(ct);
     var now = DateTimeOffset.UtcNow;
     var day = ActivityDay.Create(date, now, TimeZoneInfo.Local);
     if (day is null) return Results.BadRequest("Дата недоступна или её граница неоднозначна в часовом поясе сервера.");
     var onlineSeconds = Math.Max(1, configuration.GetValue("Presence:OnlineThresholdSeconds", 90));
     var gapSeconds = Math.Max(1, configuration.GetValue("Telemetry:MaximumSignalGapSeconds", 90));
+    var events = await activityQuery.LoadAsync(devices.Select(d => d.Id).ToArray(), day, now, onlineSeconds, ct);
     var rows = devices.Select(device =>
     {
-        var summary = ActivityMetrics.GetActivitySummary(device.Events, day.Start, day.End, gapSeconds);
+        var (summary, timeline) = ActivityQueryService.Calculate(events[device.Id], day, gapSeconds);
         var online = archived != true && device.LastSeenAtUtc > now.AddSeconds(-onlineSeconds);
-        var timeline = ActivityTimeline.Build(device.Events, day.Start, day.End, gapSeconds) with { ReferenceMarkers = day.ReferenceMarkers, TimeZone = day.TimeZone };
         return new DashboardRow(device.Employee!.DisplayName, device.Employee.WorkGroup!.Name, device.ComputerName,
             device.LastSeenAtUtc, archived == true ? "Архив" : online ? "На связи" : "Нет связи",
-            summary.ObservedSeconds, summary.ActiveSeconds, online ? ActivityMetrics.GetActivityState(device.Events, now, onlineSeconds) : "Нет данных",
+            summary.ObservedSeconds, summary.ActiveSeconds, online ? ActivityMetrics.GetActivityState(events[device.Id], now, onlineSeconds) : "Нет данных",
             summary.IdleSeconds, summary.UnknownSeconds, summary.FirstSignalUtc, summary.LastSignalUtc,
-            timeline, null, true, device.EmployeeId, device.Employee.WorkGroupId);
+            includeDetails == false ? null : timeline, null, true, device.EmployeeId, device.Employee.WorkGroupId, device.Id);
     });
     var unassigned = await people.Include(x => x.WorkGroup).OrderBy(x => x.DisplayName).ToListAsync(ct);
     return Results.Ok(rows.Concat(unassigned.Select(employee => new DashboardRow(employee.DisplayName, employee.WorkGroup!.Name,
@@ -297,10 +299,10 @@ app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, bool? archive
 }).RequireAuthorization();
 
 app.MapGet("/api/agent/v1/my-activity", async (DateOnly? date, ClaimsPrincipal principal,
-    WorkControlDbContext db, IConfiguration configuration, CancellationToken ct) =>
+    WorkControlDbContext db, ActivityQueryService activityQuery, IConfiguration configuration, CancellationToken ct) =>
 {
     if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var deviceId)) return Results.Unauthorized();
-    var device = await db.Devices.AsNoTracking().Include(x => x.Events)
+    var device = await db.Devices.AsNoTracking()
         .SingleOrDefaultAsync(x => x.Id == deviceId && x.Status == DeviceStatuses.Active, ct);
     if (device is null) return Results.Forbid();
     var now = DateTimeOffset.UtcNow;
@@ -308,17 +310,34 @@ app.MapGet("/api/agent/v1/my-activity", async (DateOnly? date, ClaimsPrincipal p
     if (day is null) return Results.BadRequest("Дата недоступна или её граница неоднозначна в часовом поясе сервера.");
     var gap = Math.Max(1, configuration.GetValue("Telemetry:MaximumSignalGapSeconds", 90));
     var freshness = Math.Max(1, configuration.GetValue("Presence:OnlineThresholdSeconds", 90));
-    var summary = ActivityMetrics.GetActivitySummary(device.Events, day.Start, day.End, gap);
+    var events = (await activityQuery.LoadAsync([device.Id], day, now, freshness, ct))[device.Id];
+    var (summary, timeline) = ActivityQueryService.Calculate(events, day, gap);
     var online = device.LastSeenAtUtc > now.AddSeconds(-freshness);
-    var timeline = ActivityTimeline.Build(device.Events, day.Start, day.End, gap) with { ReferenceMarkers = day.ReferenceMarkers, TimeZone = day.TimeZone };
     return Results.Ok(new { summary.ActiveSeconds, summary.IdleSeconds, summary.UnknownSeconds, summary.FirstSignalUtc, summary.LastSignalUtc,
-        ActivityState = online ? ActivityMetrics.GetActivityState(device.Events, now, freshness) : "Нет данных", Timeline = timeline });
+        ActivityState = online ? ActivityMetrics.GetActivityState(events, now, freshness) : "Нет данных", Timeline = timeline });
 }).RequireAuthorization("ActiveAgent");
 
-app.MapGet("/api/admin/idle-explanations", async (Guid? employeeId, WorkControlDbContext db, CancellationToken ct) =>
+app.MapGet("/api/admin/idle-explanations", async (Guid? employeeId, int? limit, int? offset, WorkControlDbContext db, CancellationToken ct) =>
 {
-    var events = await db.AgentEvents.AsNoTracking().Where(e => (e.EventType == "idle.explanation" || e.EventType == "idle.period") && (!employeeId.HasValue || e.Device!.EmployeeId == employeeId))
-        .Include(e => e.Device)!.ThenInclude(d => d!.Employee).ToListAsync(ct);
+    var pageSize = limit ?? 500; var skip = offset ?? 0;
+    if (pageSize is < 1 or > 500 || skip is < 0 or > 100000) return Results.BadRequest("Недопустимый размер страницы.");
+    // Rank metadata in SQL before loading text/navigation. Answered is terminal:
+    // a delayed pending event must not hide an already saved answer.
+    var allEmployees = !employeeId.HasValue; var person = employeeId ?? Guid.Empty;
+    var events = await db.AgentEvents.FromSqlInterpolated($"""
+        SELECT e.* FROM "AgentEvents" AS e
+        INNER JOIN (
+            SELECT a."Id", ROW_NUMBER() OVER (
+                PARTITION BY a."DeviceId", a."IdlePeriodKey"
+                ORDER BY a."IdlePeriodAnswered" DESC, a."OccurredAtTicks" DESC, a."ReceivedAtTicks" DESC, a."Id") AS rn
+            FROM "AgentEvents" AS a
+            INNER JOIN "Devices" AS d ON a."DeviceId" = d."Id"
+            WHERE a."IdlePeriodKey" IS NOT NULL AND ({allEmployees} OR d."EmployeeId" = {person})
+        ) AS ranked ON e."Id" = ranked."Id"
+        WHERE ranked.rn = 1
+        ORDER BY e."OccurredAtTicks" DESC, e."ReceivedAtTicks" DESC, e."Id"
+        LIMIT {pageSize} OFFSET {skip}
+        """).AsNoTracking().Include(e => e.Device)!.ThenInclude(d => d!.Employee).ToListAsync(ct);
     var result = new List<object>();
     var seen = new HashSet<string>();
     foreach (var item in events.OrderByDescending(e => e.OccurredAtUtc).ThenByDescending(e => e.ReceivedAtUtc))

@@ -17,19 +17,22 @@ export function IdleExplanations({ employeeId }: { employeeId: string }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
-    let active = true; let sequence = 0;
+    let active = true; let sequence = 0; let pending: AbortController | null = null;
     async function load() {
       const request = ++sequence;
+      pending?.abort(); const cancellation = new AbortController(); pending = cancellation;
       try {
-        const response = await fetch(`/api/admin/idle-explanations?employeeId=${encodeURIComponent(employeeId)}`, { credentials: 'include' });
+        const response = await fetch(`/api/admin/idle-explanations?employeeId=${encodeURIComponent(employeeId)}`, { credentials: 'include', signal: cancellation.signal });
         if (!response.ok) throw new Error();
         const result = await response.json() as Explanation[];
-        if (active && request === sequence) { setRows(result); setMessage(result.length ? '' : 'Ответов пока нет.'); }
-      } catch { if (active && request === sequence) setMessage('Не удалось обновить ответы.'); }
+        if (active && request === sequence && !cancellation.signal.aborted) { setRows(result); setMessage(result.length ? '' : 'Ответов пока нет.'); }
+      } catch { if (active && request === sequence && !cancellation.signal.aborted) setMessage('Не удалось обновить ответы.'); }
     }
     void load();
-    const timer = window.setInterval(() => void load(), 10_000);
-    return () => { active = false; window.clearInterval(timer); };
+    const visible = () => { if (document.visibilityState === 'hidden') pending?.abort(); else void load(); };
+    const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') void load(); }, 30_000);
+    document.addEventListener('visibilitychange', visible);
+    return () => { active = false; pending?.abort(); window.clearInterval(timer); document.removeEventListener('visibilitychange', visible); };
   }, [open, employeeId]);
   return <details onToggle={event => setOpen(event.currentTarget.open)}><summary>Пояснения неактивности</summary>{message && <p className="admin-message" role="status">{message}</p>}{rows.map(row => <div className="idle-explanation-row" key={row.eventId}><span className="idle-explanation-period">{periodLabel(row)}</span><span aria-hidden="true"> — </span><span className="idle-explanation-text">{row.status === 'pending' ? 'Ожидает ответа' : row.status === 'dismissed' ? 'Без ответа' : row.text}</span></div>)}</details>;
 }
