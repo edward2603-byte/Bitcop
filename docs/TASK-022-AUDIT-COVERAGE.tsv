@@ -1,0 +1,232 @@
+path	status	baseline
+.gitattributes	не проверен в TASK-022	25b951e
+.github/workflows/verify.yml	проверен; ограничения см. реестр	25b951e
+.gitignore	не проверен в TASK-022	25b951e
+AGENTS.md	проверен; ограничения см. реестр	25b951e
+README.md	не проверен в TASK-022	25b951e
+bootstrap-admin.bat	не проверен в TASK-022	25b951e
+docs/AGENT_SECURITY.md	не проверен в TASK-022	25b951e
+docs/ARCHITECTURE.md	не проверен в TASK-022	25b951e
+docs/ARCHIVE-RETENTION-RFC.md	не проверен в TASK-022	25b951e
+docs/AUDIT-ARCHITECTURE.md	не проверен в TASK-022	25b951e
+docs/AUDIT-FINDINGS.md	не проверен в TASK-022	25b951e
+docs/CLIENT-RELIABILITY.md	не проверен в TASK-022	25b951e
+docs/CLIENT_PROTECTION_PENDING.md	не проверен в TASK-022	25b951e
+docs/CLIENT_TRAY.md	не проверен в TASK-022	25b951e
+docs/DATABASE-SIZE.md	не проверен в TASK-022	25b951e
+docs/DECISIONS.md	не проверен в TASK-022	25b951e
+docs/DEVELOPMENT.md	не проверен в TASK-022	25b951e
+docs/FIRST_RUN_CHECKLIST.md	не проверен в TASK-022	25b951e
+docs/INSTALLER-SIZE-REPORT.md	не проверен в TASK-022	25b951e
+docs/METRICS_SPEC.md	не проверен в TASK-022	25b951e
+docs/MODULE_INDEX.md	не проверен в TASK-022	25b951e
+docs/NETWORK_PILOT.md	не проверен в TASK-022	25b951e
+docs/OPTIMIZATION-BASELINE.md	не проверен в TASK-022	25b951e
+docs/OPTIMIZATION-FINAL-RESULT.md	не проверен в TASK-022	25b951e
+docs/PILOT-3-PC-TEST-PLAN.md	не проверен в TASK-022	25b951e
+docs/PRODUCT_CONCEPT.md	не проверен в TASK-022	25b951e
+docs/REQUIREMENTS.md	не проверен в TASK-022	25b951e
+docs/SERVER-PERFORMANCE.md	не проверен в TASK-022	25b951e
+docs/TASK-001.md	не проверен в TASK-022	25b951e
+docs/TASK-002.md	не проверен в TASK-022	25b951e
+docs/TASK-003-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-003.md	не проверен в TASK-022	25b951e
+docs/TASK-003A-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-003B-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-003C-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-003D-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-003E-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-004-NET-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-004-NET-USER-GUIDE.md	не проверен в TASK-022	25b951e
+docs/TASK-005-ACTIVITY-TEST.md	не проверен в TASK-022	25b951e
+docs/TASK-006-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-007-TIMELINE.md	не проверен в TASK-022	25b951e
+docs/TASK-008-WORK-SCHEDULE.md	не проверен в TASK-022	25b951e
+docs/TASK-009-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-010-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-011-EMPLOYEE-CREATION.md	не проверен в TASK-022	25b951e
+docs/TASK-012-SBV.md	не проверен в TASK-022	25b951e
+docs/TASK-013-CLIENT-ADDRESS.md	не проверен в TASK-022	25b951e
+docs/TASK-014-OPTIMIZATION.md	не проверен в TASK-022	25b951e
+docs/WorkControl_TASK-003_FULL.md	не проверен в TASK-022	25b951e
+docs/СБВ.md	не проверен в TASK-022	25b951e
+global.json	не проверен в TASK-022	25b951e
+manager.bat	не проверен в TASK-022	25b951e
+scripts/bootstrap-admin.ps1	не проверен в TASK-022	25b951e
+scripts/prepare-pilot.ps1	не проверен в TASK-022	25b951e
+scripts/start-pilot.ps1	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/ActivityCaptureCoordinator.cs	проверен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/ActivityOptions.cs	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/AdminAuthentication.cs	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/AdminLoginWindow.cs	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/AgentCredentialStore.cs	проверен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/AgentEventDispatcher.cs	проверен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/AgentProfile.cs	проверен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/AgentSettings.cs	проверен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/App.xaml	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/App.xaml.cs	проверен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/ExplanationWindow.xaml	проверен; исправлен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/ExplanationWindow.xaml.cs	проверен; исправлен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/GlobalUsings.cs	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/LocalEventStore.cs	проверен; исправлен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/MainWindow.xaml	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/MainWindow.xaml.cs	проверен; исправлен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/ManagedStartup.cs	проверен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/MyActivity.cs	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/TrayIconFactory.cs	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/UserActivityProbe.cs	проверен; ограничения см. реестр	25b951e
+src/agent/WorkControl.Agent/WorkControl.Agent.csproj	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/employee.bat	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Contracts/AgentContracts.cs	проверен; ограничения см. реестр	25b951e
+src/server/WorkControl.Api/Domain/Entities.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Infrastructure/DatabaseBootstrap.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Infrastructure/DemoData.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Infrastructure/PilotShutdownService.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Infrastructure/SyntheticPilotDatabase.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Infrastructure/WorkControlDbContext.cs	проверен; см. реестр замечаний	25b951e
+src/server/WorkControl.Api/Migrations/202610300001_InitialCreate.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Migrations/20261124125921_SecurePilot.Designer.cs	генерируемый; проверка согласованности ожидается	25b951e
+src/server/WorkControl.Api/Migrations/20261124125921_SecurePilot.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Migrations/20261124125922_RestoreLegacyAgentEvents.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Migrations/202612020001_EmployeeDetails.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Migrations/202612020002_EnrollmentEmployee.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Migrations/202612050001_EventQueryIndexes.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Migrations/WorkControlDbContextModelSnapshot.cs	генерируемый; проверка согласованности ожидается	25b951e
+src/server/WorkControl.Api/Modules/Telemetry/ActivityDay.cs	проверен; ограничения см. реестр	25b951e
+src/server/WorkControl.Api/Modules/Telemetry/ActivityMetrics.cs	проверен; исправлен; ограничения см. реестр	25b951e
+src/server/WorkControl.Api/Modules/Telemetry/ActivityQueryService.cs	проверен; ограничения см. реестр	25b951e
+src/server/WorkControl.Api/Modules/Telemetry/ActivityTimeline.cs	проверен; исправлен; ограничения см. реестр	25b951e
+src/server/WorkControl.Api/Modules/Telemetry/ScheduledWork.cs	проверен; ограничения см. реестр	25b951e
+src/server/WorkControl.Api/Modules/Telemetry/TelemetryService.cs	проверен; исправлен; ограничения см. реестр	25b951e
+src/server/WorkControl.Api/Program.cs	проверен; исправлен; ограничения см. реестр	25b951e
+src/server/WorkControl.Api/Properties/launchSettings.json	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Security/AgentAuthenticationHandler.cs	проверен; см. реестр замечаний	25b951e
+src/server/WorkControl.Api/Security/ApiExceptionHandler.cs	проверен; см. реестр замечаний	25b951e
+src/server/WorkControl.Api/Security/SecurityServices.cs	проверен; исправлен; ограничения см. реестр	25b951e
+src/server/WorkControl.Api/WorkControl.Api.csproj	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/appsettings.Development.json	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/appsettings.json	не проверен в TASK-022	25b951e
+src/web/index.html	не проверен в TASK-022	25b951e
+src/web/package-lock.json	генерируемый; проверка согласованности ожидается	25b951e
+src/web/package.json	не проверен в TASK-022	25b951e
+src/web/src/App.test.tsx	проверен; ограничения см. реестр	25b951e
+src/web/src/App.tsx	проверен; ограничения см. реестр	25b951e
+src/web/src/api/auth.ts	проверен; ограничения см. реестр	25b951e
+src/web/src/api/dashboard.test.ts	не проверен в TASK-022	25b951e
+src/web/src/api/dashboard.ts	не проверен в TASK-022	25b951e
+src/web/src/components/ActivityTimeline.test.tsx	не проверен в TASK-022	25b951e
+src/web/src/components/ActivityTimeline.tsx	не проверен в TASK-022	25b951e
+src/web/src/components/DayStructure.test.tsx	не проверен в TASK-022	25b951e
+src/web/src/components/DayStructure.tsx	не проверен в TASK-022	25b951e
+src/web/src/components/EmployeeActions.test.tsx	проверен; исправлен; ограничения см. реестр	25b951e
+src/web/src/components/EmployeeActions.tsx	проверен; исправлен; ограничения см. реестр	25b951e
+src/web/src/components/EmployeeCreation.test.tsx	не проверен в TASK-022	25b951e
+src/web/src/components/EmployeeCreation.tsx	не проверен в TASK-022	25b951e
+src/web/src/components/IdleExplanations.test.tsx	проверен; исправлен; ограничения см. реестр	25b951e
+src/web/src/components/IdleExplanations.tsx	проверен; исправлен; ограничения см. реестр	25b951e
+src/web/src/components/ScheduleSummary.tsx	не проверен в TASK-022	25b951e
+src/web/src/components/TimeBar.tsx	не проверен в TASK-022	25b951e
+src/web/src/main.tsx	не проверен в TASK-022	25b951e
+src/web/src/styles.css	не проверен в TASK-022	25b951e
+src/web/src/testSetup.ts	не проверен в TASK-022	25b951e
+src/web/tsconfig.app.json	не проверен в TASK-022	25b951e
+src/web/tsconfig.json	не проверен в TASK-022	25b951e
+src/web/tsconfig.node.json	не проверен в TASK-022	25b951e
+src/web/vite.config.ts	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/ActivityMetricsTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/ActivityQueryTests.cs	частично проверен; затронутые сценарии покрыты тестами	25b951e
+tests/WorkControl.Api.Tests/AdminAuthenticationTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/AgentBehaviorTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/AgentContractsTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/ApiFlowTests.cs	частично проверен; затронутые сценарии покрыты тестами	25b951e
+tests/WorkControl.Api.Tests/AssemblyInfo.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/BaselineMetrics.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/BaselineTimeline.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/EmployeeMigrationTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/HostsContentTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/LegacyMigrationTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/ManagedUninstallTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/PackageArchiveTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/PilotAddressPolicyTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/PilotShutdownTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/PilotTlsTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/ScheduledWorkTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/StartupSecurityTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/SyntheticPilotTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/WorkControl.Api.Tests.csproj	не проверен в TASK-022	25b951e
+tools/ArchivePrototype/Program.cs	не проверен в TASK-022	25b951e
+tools/ArchivePrototype/WorkControl.ArchivePrototype.csproj	не проверен в TASK-022	25b951e
+tools/PackageProfiles/Program.cs	не проверен в TASK-022	25b951e
+tools/PackageProfiles/WorkControl.PackageProfiles.csproj	не проверен в TASK-022	25b951e
+tools/Packaging/AtomicFilePublisher.cs	не проверен в TASK-022	25b951e
+tools/Packaging/OwnedDirectory.cs	не проверен в TASK-022	25b951e
+tools/Packaging/PackageArchive.cs	не проверен в TASK-022	25b951e
+tools/Packaging/WorkControl.Packaging.csproj	не проверен в TASK-022	25b951e
+tools/PerformanceProbe/Program.cs	не проверен в TASK-022	25b951e
+tools/PerformanceProbe/WorkControl.PerformanceProbe.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/AdminSetup/App.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/AdminSetup/App.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/AdminSetup/MainWindow.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/AdminSetup/MainWindow.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/AdminSetup/WorkControl.PilotAdminSetup.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/BUILD_INSTALLER.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/BUILD_PACKAGE.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/BUILD_PACKAGE.ps1	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Builder/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Builder/WorkControl.PilotBuilder.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ClientSetup/App.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ClientSetup/App.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ClientSetup/MainWindow.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ClientSetup/MainWindow.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ClientSetup/WorkControl.PilotClientSetup.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/DatabaseCheck/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/DatabaseCheck/WorkControl.PilotDatabaseCheck.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/HostsSetup/HostsContent.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/HostsSetup/PilotAddressPolicy.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/HostsSetup/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/HostsSetup/WorkControl.HostsSetup.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ManagedSetup/ManagedUninstall.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ManagedSetup/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ManagedSetup/WorkControl.ManagedSetup.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/NEW_CLIENT_PACKAGE.ps1	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/OneClick/App.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/OneClick/App.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/OneClick/MainWindow.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/OneClick/MainWindow.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/OneClick/WorkControl.OneClick.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Packager/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Packager/WorkControl.PilotPackager.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Precheck/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Precheck/WorkControl.PilotPrecheck.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/SERVER_PRECHECK.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/SERVER_PRECHECK.ps1	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/SERVER_START.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ServerLauncher/App.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ServerLauncher/App.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ServerLauncher/MainWindow.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ServerLauncher/MainWindow.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ServerLauncher/WorkControl.PilotServerLauncher.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/client/CLIENT_CHECK.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/client/CLIENT_CHECK.ps1	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/client/CLIENT_REAL_TEST.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/client/CLIENT_SETUP.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/client/CLIENT_START.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/client/CLIENT_UNINSTALL.cmd	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/PeriodicActivityCapture.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+src/web/src/components/PendingDevices.tsx	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+src/web/src/components/PendingDevices.test.tsx	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+tests/WorkControl.Api.Tests/EnrollmentConcurrencyTests.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+tests/WorkControl.Api.Tests/ExplanationWindowTests.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+tests/WorkControl.Api.Tests/PeriodicActivityCaptureTests.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+tests/WorkControl.Api.Tests/QueueIntegrityTests.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+tests/WorkControl.Api.Tests/Task022BaselineMetrics.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+tests/WorkControl.Api.Tests/Task022BaselineTimeline.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+tests/WorkControl.Api.Tests/Task022TimelineBenchmarks.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+tests/WorkControl.Api.Tests/Task022TimelineEquivalenceTests.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+tests/WorkControl.Api.Tests/TelemetryConcurrencyTests.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+tests/WorkControl.Api.Tests/TelemetryReceiptTests.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
+docs/TASK-022-CODE-OPTIMIZATION.md	документация текущего этапа; не заменяет проверку кода	TASK-022
+docs/TASK-022-AUDIT-COVERAGE.md	документация текущего этапа; не заменяет проверку кода	TASK-022
+docs/TASK-022-AUDIT-COVERAGE.tsv	документация текущего этапа; не заменяет проверку кода	TASK-022
+docs/TASK-022-BENCHMARKS.md	документация текущего этапа; не заменяет проверку кода	TASK-022
+docs/TASK-022-RESULT.md	документация текущего этапа; не заменяет проверку кода	TASK-022

@@ -9,16 +9,20 @@ public sealed record IdlePeriod(Guid IdlePeriodId, Guid SessionId, string AgentI
 
 public sealed class LocalEventStore(string databasePath)
 {
-    private string ConnectionString => new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString();
+    private string ConnectionString => new SqliteConnectionStringBuilder { DataSource = databasePath, DefaultTimeout = 2 }.ToString();
 
     private SqliteConnection Open()
     {
         var connection = new SqliteConnection(ConnectionString);
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA secure_delete=ON;";
-        command.ExecuteNonQuery();
-        return connection;
+        try
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA secure_delete=ON;";
+            command.ExecuteNonQuery();
+            return connection;
+        }
+        catch { connection.Dispose(); throw; }
     }
 
     public void Initialize()
@@ -82,7 +86,14 @@ public sealed class LocalEventStore(string databasePath)
         command.Parameters.AddWithValue("$type", item.EventType);
         command.Parameters.AddWithValue("$occurred", item.OccurredAtUtc.ToString("O"));
         command.Parameters.AddWithValue("$payload", item.PayloadJson);
-        command.ExecuteNonQuery();
+        if (command.ExecuteNonQuery() != 0) return;
+        using var existing = connection.CreateCommand();
+        existing.CommandText = "SELECT AgentId, EventType, OccurredAtUtc, PayloadJson FROM PendingEvents WHERE EventId=$id;";
+        existing.Parameters.AddWithValue("$id", item.EventId.ToString());
+        using var reader = existing.ExecuteReader();
+        if (!reader.Read() || reader.GetString(0) != item.AgentId || reader.GetString(1) != item.EventType ||
+            !DateTimeOffset.Parse(reader.GetString(2)).EqualsExact(item.OccurredAtUtc) || reader.GetString(3) != item.PayloadJson)
+            throw new InvalidOperationException("Конфликт EventId в локальной очереди. Исходная запись не изменена.");
     }
 
     public int GetPendingCount()

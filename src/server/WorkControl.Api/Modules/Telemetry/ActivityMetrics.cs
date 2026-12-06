@@ -55,19 +55,25 @@ public static class ActivityMetrics
 
     internal static string? SampleState(string? payload)
     {
-        if (!TryReadPayload(payload, out var state, out _) || state is not ("active" or "idle")) return null;
-        using var document = JsonDocument.Parse(payload!);
-        var mode = document.RootElement.TryGetProperty("testMode", out var value)
-            ? value.ValueKind == JsonValueKind.String ? value.GetString() : null
-            : "legacy";
-        if (mode is not ("real" or "synthetic" or "local" or "legacy")) return null;
-        var session = "legacy";
-        if (document.RootElement.TryGetProperty("sessionId", out var sessionElement))
+        try
         {
-            if (sessionElement.ValueKind != JsonValueKind.String || !Guid.TryParse(sessionElement.GetString(), out var id) || id == Guid.Empty) return null;
-            session = id.ToString("D");
+            using var document = JsonDocument.Parse(payload ?? "null");
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("state", out var stateElement) ||
+                stateElement.ValueKind != JsonValueKind.String || stateElement.GetString() is not ("active" or "idle")) return null;
+            var state = stateElement.GetString();
+            var mode = root.TryGetProperty("testMode", out var value)
+                ? value.ValueKind == JsonValueKind.String ? value.GetString() : null : "legacy";
+            if (mode is not ("real" or "synthetic" or "local" or "legacy")) return null;
+            var session = "legacy";
+            if (root.TryGetProperty("sessionId", out var sessionElement))
+            {
+                if (sessionElement.ValueKind != JsonValueKind.String || !Guid.TryParse(sessionElement.GetString(), out var id) || id == Guid.Empty) return null;
+                session = id.ToString("D");
+            }
+            return $"{state}|{mode}|{session}";
         }
-        return $"{state}|{mode}|{session}";
+        catch (JsonException) { return null; }
     }
 
     private static bool TryReadPayload(string? payloadJson, out string? state, out bool longAbsence)

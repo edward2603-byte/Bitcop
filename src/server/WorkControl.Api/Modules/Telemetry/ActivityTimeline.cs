@@ -17,8 +17,13 @@ public static class ActivityTimeline
         if (end < start || maxGapSeconds <= 0) throw new ArgumentOutOfRangeException(nameof(end));
         var all = events.ToList();
         var day = all.Where(x => x.OccurredAtUtc >= start && x.OccurredAtUtc <= end).ToList();
-        var samples = day.Where(x => x.EventType == "activity.status").GroupBy(x => x.OccurredAtUtc).OrderBy(x => x.Key)
-            .Select(g => new { Time = g.Key, Values = g.Select(x => ActivityMetrics.SampleState(x.PayloadJson)).Distinct().ToArray() })
+        // Reuse parsed states for both adjacent samples and lock-pair witnesses.
+        // This cache lives only for this calculation, so late events need no invalidation.
+        var parsedSamples = all.Where(x => x.EventType == "activity.status")
+            .Select(x => new { Event = x, State = ActivityMetrics.SampleState(x.PayloadJson) }).ToArray();
+        var samples = parsedSamples.Where(x => x.Event.OccurredAtUtc >= start && x.Event.OccurredAtUtc <= end)
+            .GroupBy(x => x.Event.OccurredAtUtc).OrderBy(x => x.Key)
+            .Select(g => new { Time = g.Key, Values = g.Select(x => x.State).Distinct().ToArray() })
             .Select(x => new { x.Time, State = x.Values.Length == 1 ? x.Values[0] : null }).ToList();
         var barriers = day.Where(x => ObservationBarriers.Contains(x.EventType)).Select(x => x.OccurredAtUtc).Order().ToList();
         var barrierIndex = 0;
@@ -47,8 +52,8 @@ public static class ActivityTimeline
         // Any conflicting signal or lifecycle marker invalidates the pair. Absence of
         // a marker is not evidence that the device slept or was locked.
         var ordered = all.Where(x => ObservationBarriers.Contains(x.EventType)).OrderBy(x => x.OccurredAtUtc).ToList();
-        var activeTimes = all.Where(x => x.EventType == "activity.status" && ActivityMetrics.SampleState(x.PayloadJson)?.StartsWith("active|", StringComparison.Ordinal) == true)
-            .Select(x => x.OccurredAtUtc).Order().ToArray();
+        var activeTimes = parsedSamples.Where(x => x.State?.StartsWith("active|", StringComparison.Ordinal) == true)
+            .Select(x => x.Event.OccurredAtUtc).Order().ToArray();
         var confirmed = new List<(DateTimeOffset Start, DateTimeOffset End)>();
         for (var i = 0; i + 1 < ordered.Count; i++)
         {

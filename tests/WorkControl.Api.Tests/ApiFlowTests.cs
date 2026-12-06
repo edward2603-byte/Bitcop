@@ -55,6 +55,36 @@ public sealed class ApiFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Removing_admin_role_invalidates_existing_cookie_permissions_immediately()
+    {
+        await LoginAsync("admin@test.local", Password);
+        using (var scope = _factory!.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+            var user = (await users.FindByEmailAsync("admin@test.local"))!;
+            Assert.True((await users.RemoveFromRoleAsync(user, AppRoles.Admin)).Succeeded);
+        }
+        using var response = await _client!.GetAsync("/api/admin/devices/pending");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        using var dashboard = await _client.GetAsync("/api/dashboard");
+        Assert.Equal(HttpStatusCode.Forbidden, dashboard.StatusCode);
+    }
+
+    [Fact]
+    public async Task Changed_security_stamp_invalidates_existing_browser_cookie()
+    {
+        await LoginAsync("admin@test.local", Password);
+        using (var scope = _factory!.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+            var user = (await users.FindByEmailAsync("admin@test.local"))!;
+            Assert.True((await users.UpdateSecurityStampAsync(user)).Succeeded);
+        }
+        using var response = await _client!.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Protected_enrollment_approval_event_duplicate_dashboard_logout_form_one_chain()
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client!.GetAsync("/api/dashboard")).StatusCode);
@@ -96,9 +126,15 @@ public sealed class ApiFlowTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, approval.StatusCode);
 
         var first = await SendAgentEventAsync(enrolled, activityEvent); first.EnsureSuccessStatusCode();
-        Assert.False((await first.Content.ReadFromJsonAsync<AgentEventResponse>())!.Duplicate);
+        var firstReceipt = await first.Content.ReadFromJsonAsync<AgentEventResponse>(); Assert.NotNull(firstReceipt);
+        Assert.False(firstReceipt.Duplicate);
         var duplicate = await SendAgentEventAsync(enrolled, activityEvent); duplicate.EnsureSuccessStatusCode();
-        Assert.True((await duplicate.Content.ReadFromJsonAsync<AgentEventResponse>())!.Duplicate);
+        var duplicateReceipt = await duplicate.Content.ReadFromJsonAsync<AgentEventResponse>(); Assert.NotNull(duplicateReceipt);
+        Assert.True(duplicateReceipt.Duplicate);
+        Assert.Equal(firstReceipt.ReceivedAtUtc, duplicateReceipt.ReceivedAtUtc);
+        using var conflict = await SendAgentEventAsync(enrolled, activityEvent with { PayloadJson = "{\"state\":\"active\"}" });
+        Assert.Equal(HttpStatusCode.BadRequest, conflict.StatusCode);
+        Assert.DoesNotContain("receivedAtUtc", await conflict.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAgentEventAsync(enrolled, activityEvent with { EventId = Guid.NewGuid(), PayloadJson = "not-json" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAgentEventAsync(enrolled, activityEvent with { EventId = Guid.NewGuid(), OccurredAtUtc = DateTimeOffset.UtcNow.AddHours(1) })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAgentEventAsync(enrolled, activityEvent with { EventId = Guid.NewGuid(), OccurredAtUtc = DateTimeOffset.UtcNow.AddDays(-8) })).StatusCode);
@@ -123,7 +159,8 @@ public sealed class ApiFlowTests : IAsyncLifetime
         var detailRows = await _client.GetFromJsonAsync<List<DashboardRow>>($"/api/dashboard?includeDetails=true&deviceId={enrolled.DeviceId}");
         Assert.NotNull(Assert.Single(detailRows!).Timeline);
         Assert.Empty((await _client.GetFromJsonAsync<List<DashboardRow>>($"/api/dashboard?deviceId={Guid.NewGuid()}"))!);
-        Assert.All(Assert.Single(rows!, row => row.HasDevice).Timeline.Segments, segment => Assert.Equal("unknown", segment.Kind));
+        var rowTimeline = Assert.Single(rows!, row => row.HasDevice).Timeline; Assert.NotNull(rowTimeline);
+        Assert.All(rowTimeline.Segments, segment => Assert.Equal("unknown", segment.Kind));
         var foreignDeviceId = Guid.NewGuid();
         using (var foreignScope = _factory!.Services.CreateScope())
         {
@@ -141,15 +178,15 @@ public sealed class ApiFlowTests : IAsyncLifetime
         Assert.False(self.TryGetProperty("group", out _));
         var historicalDate = DateOnly.FromDateTime(DateTime.Now.AddDays(-1));
         var history = await _client.GetFromJsonAsync<List<DashboardRow>>($"/api/dashboard?date={historicalDate:yyyy-MM-dd}");
-        Assert.NotNull(Assert.Single(history!, row => row.HasDevice).Timeline);
+        var historyTimeline = Assert.Single(history!, row => row.HasDevice).Timeline; Assert.NotNull(historyTimeline);
         Assert.Equal(Assert.Single(history!, row => row.HasDevice).ActiveSeconds, self.GetProperty("activeSeconds").GetInt64());
         Assert.Equal(Assert.Single(history!, row => row.HasDevice).IdleSeconds, self.GetProperty("idleSeconds").GetInt64());
         Assert.Equal(Assert.Single(history!, row => row.HasDevice).UnknownSeconds, self.GetProperty("unknownSeconds").GetInt64());
-        Assert.Equal(Assert.Single(history!, row => row.HasDevice).Timeline.Segments.Count, self.GetProperty("timeline").GetProperty("segments").GetArrayLength());
+        Assert.Equal(historyTimeline.Segments.Count, self.GetProperty("timeline").GetProperty("segments").GetArrayLength());
         var ownSegments = self.GetProperty("timeline").GetProperty("segments").EnumerateArray().ToArray();
         for (var i = 0; i < ownSegments.Length; i++)
         {
-            var expected = Assert.Single(history!, row => row.HasDevice).Timeline.Segments[i];
+            var expected = historyTimeline.Segments[i];
             Assert.Equal(expected.StartUtc, ownSegments[i].GetProperty("startUtc").GetDateTimeOffset());
             Assert.Equal(expected.EndUtc, ownSegments[i].GetProperty("endUtc").GetDateTimeOffset());
             Assert.Equal(expected.Kind, ownSegments[i].GetProperty("kind").GetString());
@@ -181,7 +218,7 @@ public sealed class ApiFlowTests : IAsyncLifetime
         (await SendAgentEventAsync(enrolled, dismissed)).EnsureSuccessStatusCode();
         explanations = await _client.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/admin/idle-explanations");
         Assert.Equal(2, explanations!.Length);
-        Assert.Single(explanations.Where(x => x.GetProperty("status").GetString() == "dismissed"));
+        Assert.Single(explanations, x => x.GetProperty("status").GetString() == "dismissed");
 
         var answered = pendingPeriod with { EventId = Guid.NewGuid(), PayloadJson = $"{{\"idlePeriodId\":\"{periodId}\",\"status\":\"answered\",\"text\":\"Синтетический ответ\"}}" };
         (await SendAgentEventAsync(enrolled, answered)).EnsureSuccessStatusCode();
@@ -286,6 +323,7 @@ public sealed class ApiFlowTests : IAsyncLifetime
     public async Task Employee_edit_enrollment_binding_and_archival_preserve_history_and_revoke_access()
     {
         await LoginAsync("admin@test.local", Password);
+        Assert.NotNull(_client);
         var input = new CreateEmployeeRequest("Тестов", "Тест", "Тестович", "Отдел", "Группа", "Специалист", null, null);
         var employee = await (await PostCsrfAsync("/api/admin/employees", input)).Content.ReadFromJsonAsync<EmployeeOptionResponse>();
         Assert.NotNull(employee);
@@ -352,6 +390,7 @@ public sealed class ApiFlowTests : IAsyncLifetime
     [Fact]
     public async Task Idle_explanations_are_filtered_by_employee_before_the_limit()
     {
+        Assert.NotNull(_client);
         Guid otherId;
         using (var scope = _factory!.Services.CreateScope())
         {

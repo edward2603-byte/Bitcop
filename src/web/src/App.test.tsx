@@ -35,6 +35,29 @@ describe('защищённая панель WorkControl', () => {
     expect(screen.getByText(/Общедоступной регистрации нет/)).toBeInTheDocument();
   });
 
+  it('не показывает сводку предыдущего пользователя после нового входа', async () => {
+    let signedIn = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path === '/api/auth/me') return response(200, { id: String(++signedIn), email: 'user@test.local', roles: ['MAIN_USER'] });
+      if (path === '/api/auth/csrf') return response(200, { token: 'synthetic' });
+      if (path === '/api/auth/logout' || path === '/api/auth/login') return response(204);
+      if (path.startsWith('/api/dashboard?')) return signedIn === 1
+        ? response(200, [{ employeeId: 'old', employee: 'Сотрудник предыдущей сессии', group: 'Тест', computer: 'PC', hasDevice: false }])
+        : new Promise<Response>(() => {});
+      return response(404);
+    }));
+    render(<App />);
+    await screen.findByText('Сотрудник предыдущей сессии');
+    fireEvent.click(screen.getByRole('button', { name: 'Выйти' }));
+    await screen.findByRole('heading', { name: 'Вход в панель' });
+    fireEvent.change(screen.getByLabelText('Электронная почта'), { target: { value: 'next@test.local' } });
+    fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'synthetic' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Войти' }));
+    await screen.findByRole('heading', { name: 'Общая информация по сотрудникам' });
+    expect(screen.queryByText('Сотрудник предыдущей сессии')).not.toBeInTheDocument();
+  });
+
   it('показывает только реальные данные защищённого API', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { EmployeeActions } from './EmployeeActions';
+import { PendingDevicesProvider } from './PendingDevices';
 
 const response = (data?: unknown) => ({ ok: true, status: 200, json: async () => data }) as Response;
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -14,7 +15,7 @@ it('создаёт код и не удаляет сотрудника без п�
     throw new Error('unexpected request');
   });
   vi.stubGlobal('fetch', fetchMock); const prompt = vi.fn().mockReturnValue(null); vi.stubGlobal('prompt', prompt);
-  render(<EmployeeActions id="person-id" name="Сотрудник" onChanged={() => {}} />);
+  render(<PendingDevicesProvider enabled><EmployeeActions id="person-id" name="Сотрудник" onChanged={() => {}} /></PendingDevicesProvider>);
   fireEvent.click(screen.getByText('Подключить агента'));
   expect(await screen.findByText('TEST-CODE')).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith('/api/admin/employees/person-id/enrollment', expect.objectContaining({ method: 'POST' }));

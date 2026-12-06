@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
-import { approveDevice, deleteEmployee, createEmployeeEnrollment, getEmployeeDevices, getPendingDevices, revokeDevice, type EmployeeDevice, type PendingDevice } from '../api/auth';
+import { useState } from 'react';
+import { approveDevice, deleteEmployee, createEmployeeEnrollment, getEmployeeDevices, revokeDevice, type EmployeeDevice } from '../api/auth';
+import { usePendingDevices } from './PendingDevices';
 
 export function EmployeeActions({ id, name, onChanged, archived = false }: { id: string; name: string; onChanged: () => void; archived?: boolean }) {
   const [code, setCode] = useState<{ code: string; expiresAtUtc: string } | null>(null);
-  const [pending, setPending] = useState<PendingDevice[]>([]);
+  const shared = usePendingDevices();
+  const pending = shared.pending.filter(device => device.employeeId === id);
   const [devices, setDevices] = useState<EmployeeDevice[] | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const refresh = async () => setPending((await getPendingDevices()).filter(device => device.employeeId === id));
-  useEffect(() => { const update = () => { void refresh().catch(() => setMessage('Не удалось загрузить заявки.')); }; update(); const timer = window.setInterval(update, 10000); return () => window.clearInterval(timer); }, [id]);
+  const refresh = shared.refresh;
   const run = async (action: () => Promise<void>) => { setBusy(true); setMessage(''); try { await action(); } catch { setMessage('Не удалось выполнить действие. Проверьте соединение и права.'); } finally { setBusy(false); } };
   return <div className="employee-actions">
     {!archived && <button disabled={busy} onClick={() => window.open(`/employees/${id}/edit`, `workcontrol-employee-${id}`, 'popup,width=850,height=850')}>Редактировать</button>}

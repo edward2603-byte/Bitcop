@@ -126,10 +126,21 @@ builder.Services.ConfigureApplicationCookie(options =>
     {
         var users = context.HttpContext.RequestServices.GetRequiredService<UserManager<AppUser>>();
         var user = await users.GetUserAsync(context.Principal!);
-        if (user is null || !user.IsActive)
+        var claimsOptions = context.HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<IdentityOptions>>().Value.ClaimsIdentity;
+        if (user is null || !user.IsActive ||
+            context.Principal!.FindFirstValue(claimsOptions.SecurityStampClaimType) != user.SecurityStamp)
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            return;
+        }
+        var roles = await users.GetRolesAsync(user);
+        var cookieRoles = context.Principal!.FindAll(claimsOptions.RoleClaimType).Select(x => x.Value).ToHashSet(StringComparer.Ordinal);
+        if (!cookieRoles.SetEquals(roles))
+        {
+            var factory = context.HttpContext.RequestServices.GetRequiredService<IUserClaimsPrincipalFactory<AppUser>>();
+            context.ReplacePrincipal(await factory.CreateAsync(user));
+            context.ShouldRenew = true;
         }
     };
 });
@@ -296,7 +307,7 @@ app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, bool? archive
     return Results.Ok(rows.Concat(unassigned.Select(employee => new DashboardRow(employee.DisplayName, employee.WorkGroup!.Name,
         "Компьютер не подключён", null, "Компьютер не подключён", null, null, "Нет данных", null, null,
         null, null, null, null, false, employee.Id, employee.WorkGroupId))));
-}).RequireAuthorization();
+}).RequireAuthorization(policy => policy.RequireRole(AppRoles.Admin, AppRoles.MainUser, AppRoles.GroupManager));
 
 app.MapGet("/api/agent/v1/my-activity", async (DateOnly? date, ClaimsPrincipal principal,
     WorkControlDbContext db, ActivityQueryService activityQuery, IConfiguration configuration, CancellationToken ct) =>
@@ -317,7 +328,7 @@ app.MapGet("/api/agent/v1/my-activity", async (DateOnly? date, ClaimsPrincipal p
         ActivityState = online ? ActivityMetrics.GetActivityState(events, now, freshness) : "Нет данных", Timeline = timeline });
 }).RequireAuthorization("ActiveAgent");
 
-app.MapGet("/api/admin/idle-explanations", async (Guid? employeeId, int? limit, int? offset, WorkControlDbContext db, CancellationToken ct) =>
+app.MapGet("/api/admin/idle-explanations", async (Guid? employeeId, int? limit, int? offset, HttpContext context, WorkControlDbContext db, CancellationToken ct) =>
 {
     var pageSize = limit ?? 500; var skip = offset ?? 0;
     if (pageSize is < 1 or > 500 || skip is < 0 or > 100000) return Results.BadRequest("Недопустимый размер страницы.");
@@ -338,6 +349,10 @@ app.MapGet("/api/admin/idle-explanations", async (Guid? employeeId, int? limit, 
         ORDER BY e."OccurredAtTicks" DESC, e."ReceivedAtTicks" DESC, e."Id"
         LIMIT {pageSize} OFFSET {skip}
         """).AsNoTracking().Include(e => e.Device)!.ThenInclude(d => d!.Employee).ToListAsync(ct);
+    // Count raw ranked rows, not parsed answers: malformed historical payloads
+    // must not make the browser mistake a partial page for the end of history.
+    if (events.Count == pageSize && skip + pageSize <= 100000)
+        context.Response.Headers["X-Next-Offset"] = (skip + pageSize).ToString(System.Globalization.CultureInfo.InvariantCulture);
     var result = new List<object>();
     var seen = new HashSet<string>();
     foreach (var item in events.OrderByDescending(e => e.OccurredAtUtc).ThenByDescending(e => e.ReceivedAtUtc))

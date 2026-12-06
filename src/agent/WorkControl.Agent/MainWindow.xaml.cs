@@ -16,15 +16,18 @@ public partial class MainWindow : Window
     private readonly AgentCredentialStore _credentialStore = new();
     private readonly ActivityOptions _activityOptions;
     private readonly AgentEventDispatcher _dispatcher;
-    private readonly DispatcherTimer _heartbeatTimer;
+    private readonly PeriodicActivityCapture _heartbeat;
+    private readonly CancellationTokenSource _deliveryCancellation = new();
+    private int _heartbeatUiPending;
     private readonly DispatcherTimer _idleTimer;
     private readonly Guid _observationSessionId = Guid.NewGuid();
     private readonly DateTimeOffset _sessionStartedUtc = DateTimeOffset.UtcNow;
     private readonly ActivityCaptureCoordinator _captureCoordinator;
-    private bool _monitoring;
+    private volatile bool _monitoring;
     private volatile bool _locked;
     private bool _deliveryUnavailable;
     private bool _allowClose;
+    private bool _closingInProgress;
     private IdlePeriod? _idlePeriod;
     private bool _questionOpen;
     private bool _systemEnding;
@@ -70,8 +73,8 @@ public partial class MainWindow : Window
         ApiUrlBox.Text = settings.ApiUrl;
         AgentIdBox.Text = settings.AgentId;
 
-        _heartbeatTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _heartbeatTimer.Tick += async (_, _) => await SendControlEventAsync(isManual: false);
+        _heartbeat = new PeriodicActivityCapture(TimeSpan.FromSeconds(30), CaptureHeartbeat,
+            _ => PostCaptureError());
         _idleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _idleTimer.Tick += (_, _) => CheckLongIdle();
         Loaded += async (_, _) =>
@@ -104,7 +107,7 @@ public partial class MainWindow : Window
                     DescriptionText.Text += " Внимание: уведомления Windows недоступны; блокировки и сон могут не фиксироваться.";
                 }
             }
-            _heartbeatTimer.Start();
+            _heartbeat.Start();
             _idleTimer.Start();
             if (HasCredential()) { QueueMarker("agent.start"); await SendControlEventAsync(isManual: false); }
             else StatusText.Text = "Введите одноразовый код, созданный администратором. Секрет агента будет защищён Windows DPAPI.";
@@ -112,7 +115,7 @@ public partial class MainWindow : Window
         };
         Closing += OnClosing;
         IsVisibleChanged += (_, _) => { if (!IsVisible) { ++_activityRequestNumber; _activityCancellation?.Cancel(); } };
-        Closed += (_, _) => { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayImage.Dispose(); _heartbeatTimer.Stop(); _idleTimer.Stop(); _monitoring = false; SystemEvents.SessionSwitch -= OnSessionSwitch; SystemEvents.PowerModeChanged -= OnPowerModeChanged; };
+        Closed += (_, _) => { _monitoring = false; _heartbeat.Stop(); _deliveryCancellation.Cancel(); _activityCancellation?.Cancel(); _httpClient.Dispose(); _trayIcon.Visible = false; _trayIcon.Dispose(); _trayImage.Dispose(); _idleTimer.Stop(); SystemEvents.SessionSwitch -= OnSessionSwitch; SystemEvents.PowerModeChanged -= OnPowerModeChanged; };
     }
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -225,11 +228,11 @@ public partial class MainWindow : Window
         var shown = period with { EndUtc = period.EndUtc ?? (period.SessionId == _observationSessionId ? now : null), ShownAtUtc = period.ShownAtUtc ?? now };
         try { _store.SaveIdlePeriod(shown, now); _idlePeriod = shown; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { StatusText.Text = "Не удалось сохранить вопрос о неактивности."; return; }
-        var dialog = new ExplanationWindow(shown, answer =>
+        var dialog = new ExplanationWindow(shown, async answer =>
         {
             var answeredAt = DateTimeOffset.UtcNow;
             var answered = shown with { Status = "answered", Text = answer, AnsweredAtUtc = answeredAt };
-            _store.SaveIdlePeriod(answered, answeredAt);
+            await Task.Run(() => _store.SaveIdlePeriod(answered, answeredAt));
             _idlePeriod = null;
             StatusText.Text = "Ответ сохранён локально и будет отправлен при следующей связи.";
             return true;
@@ -237,9 +240,57 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
     }
 
-    private async Task SendControlEventAsync(bool isManual)
+    private ActivitySnapshot CaptureSample(AgentSettings settings)
     {
-        var savedLocally = false;
+        var activity = _locked ? new ActivitySnapshot("unknown", 0, false) : AgentProfile.ReadActivity(_activityOptions);
+        var at = DateTimeOffset.UtcNow;
+        _store.Enqueue(new AgentControlEvent(Guid.NewGuid(), settings.AgentId, "activity.status", at,
+            JsonSerializer.Serialize(new { state = activity.State, idleSeconds = activity.IdleSeconds,
+                longAbsence = activity.IsLongAbsence, testMode = AgentProfile.IsRealPilot ? "real" : AgentProfile.IsSyntheticPilot ? "synthetic" : "local",
+                sessionId = _observationSessionId })));
+        return activity;
+    }
+
+    private void CaptureHeartbeat()
+    {
+        if (!_monitoring) return;
+        var settings = AgentSettings.Load();
+        if (!settings.KeyId.HasValue || string.IsNullOrWhiteSpace(_credentialStore.Load())) return;
+        AgentSettings.EnsureApiUrl(settings.ApiUrl);
+        var activity = CaptureSample(settings);
+        // A blocked UI or network may delay delivery, but not the next sample.
+        // Coalesce UI notifications as well as timer ticks: at most one is queued.
+        PostHeartbeatUi(() => SendControlEventAsync(false, activity));
+    }
+
+    private void PostCaptureError()
+    {
+        PostHeartbeatUi(() =>
+        {
+            StatusText.Text = "Не удалось сохранить замер. Проверьте локальную очередь и свободное место.";
+            return Task.CompletedTask;
+        });
+    }
+
+    private void PostHeartbeatUi(Func<Task> update)
+    {
+        if (!_monitoring || Dispatcher.HasShutdownStarted ||
+            Interlocked.CompareExchange(ref _heartbeatUiPending, 1, 0) != 0) return;
+        try
+        {
+            var operation = Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                try { if (_monitoring) await update(); }
+                finally { Interlocked.Exchange(ref _heartbeatUiPending, 0); }
+            }));
+            if (operation.Status == DispatcherOperationStatus.Aborted) Interlocked.Exchange(ref _heartbeatUiPending, 0);
+        }
+        catch { Interlocked.Exchange(ref _heartbeatUiPending, 0); throw; }
+    }
+
+    private async Task SendControlEventAsync(bool isManual, ActivitySnapshot? captured = null)
+    {
+        var savedLocally = captured is not null;
         var ownsDelivery = false;
         try
         {
@@ -249,20 +300,17 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Сначала подключите компьютер одноразовым кодом.");
             AgentSettings.EnsureApiUrl(settings.ApiUrl);
 
-            var activity = _locked ? new ActivitySnapshot("unknown", 0, false) : AgentProfile.ReadActivity(_activityOptions);
-            var activityEvent = new AgentControlEvent(
-                Guid.NewGuid(), settings.AgentId, "activity.status", DateTimeOffset.UtcNow,
-                JsonSerializer.Serialize(new { state = activity.State, idleSeconds = activity.IdleSeconds, longAbsence = activity.IsLongAbsence, testMode = AgentProfile.IsRealPilot ? "real" : AgentProfile.IsSyntheticPilot ? "synthetic" : "local", sessionId = _observationSessionId }));
-            ownsDelivery = _captureCoordinator.QueueAndTryBeginDelivery(activityEvent);
+            var activity = captured ?? await Task.Run(() => CaptureSample(settings), _deliveryCancellation.Token);
+            ownsDelivery = _captureCoordinator.TryBeginExclusive();
             savedLocally = true;
             if (!ownsDelivery)
             {
                 if (isManual) MessageBox.Show("Событие сохранено. Отправка уже выполняется.", "WorkControl", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            await _dispatcher.FlushAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret));
+            await Task.Run(() => _dispatcher.FlushAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret), _deliveryCancellation.Token));
             savedLocally = false;
-            if (_deliveryUnavailable) { _deliveryUnavailable = false; QueueMarker("delivery.restored"); await _dispatcher.FlushAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret)); }
+            if (_deliveryUnavailable) { _deliveryUnavailable = false; QueueMarker("delivery.restored"); await Task.Run(() => _dispatcher.FlushAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret), _deliveryCancellation.Token)); }
             _lastSuccessfulSync = DateTimeOffset.Now;
             if (isManual || HistoryDate.SelectedDate is null || HistoryDate.SelectedDate.Value.Date == DateTime.Today)
                 await RefreshMyActivityAsync();
@@ -280,6 +328,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            if (_deliveryCancellation.IsCancellationRequested) return;
             if (savedLocally && !_deliveryUnavailable && (error is TaskCanceledException || error is HttpRequestException { StatusCode: null })) { _deliveryUnavailable = true; QueueMarker("delivery.unavailable"); }
             StatusText.Text = savedLocally ? $"Доставка не завершена. Событие сохранено локально: {error.Message}" : $"Не удалось завершить операцию: {error.Message}";
             var pendingMessage = "Состояние локальной очереди неизвестно.";
@@ -320,7 +369,8 @@ public partial class MainWindow : Window
             var selected = HistoryDate.SelectedDate is { } date ? DateOnly.FromDateTime(date) : (DateOnly?)null;
             var data = await MyActivityClient.LoadAsync(_httpClient, settings.ApiUrl, new(settings.KeyId.Value, secret), selected, cancellation.Token);
             if (requestNumber != _activityRequestNumber) return;
-            var pending = _store.GetPendingCount();
+            var pending = await Task.Run(() => _store.GetPendingCount(), cancellation.Token);
+            if (requestNumber != _activityRequestNumber || cancellation.IsCancellationRequested) return;
             SyncText.Text = $"Серверная сводка. Ожидают отправки: {pending}. Последняя синхронизация: {_lastSuccessfulSync?.ToString("dd.MM.yyyy HH:mm:ss") ?? "нет данных"}." + (pending > 0 ? " Есть несинхронизированные события; сводка неполная." : "");
             var zone = data.Timeline.TimeZone is { Length: > 0 } id ? TimeZoneInfo.FindSystemTimeZoneById(id) : TimeZoneInfo.Utc;
             string Stamp(DateTimeOffset? value) => value.HasValue ? TimeZoneInfo.ConvertTime(value.Value, zone).ToString("dd.MM.yyyy HH:mm:ss") : "нет данных";
@@ -363,7 +413,12 @@ public partial class MainWindow : Window
         if (!_exitRequested && _monitoring) { e.Cancel = true; _diagnosticsUnlocked = false; MainTabs.SelectedItem = ActivityTab; Hide(); return; }
         if (_allowClose || !_monitoring) return;
         e.Cancel = true;
-        _heartbeatTimer.Stop();
+        if (_closingInProgress) return;
+        _closingInProgress = true;
+        _heartbeat.Stop();
+        _deliveryCancellation.Cancel();
+        try { await _heartbeat.Completion.WaitAsync(TimeSpan.FromSeconds(3)); }
+        catch (TimeoutException) { /* A stalled disk must not prevent Windows shutdown. */ }
         QueueMarker("agent.stop");
         _monitoring = false;
         if (!_captureCoordinator.IsBusy)
@@ -376,7 +431,7 @@ public partial class MainWindow : Window
                 {
                     AgentSettings.EnsureApiUrl(settings.ApiUrl);
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                    await _dispatcher.FlushAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret), timeout.Token);
+                    await Task.Run(() => _dispatcher.FlushAsync(settings.ApiUrl, new AgentCredential(settings.KeyId.Value, secret), timeout.Token));
                 }
             }
             catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or JsonException or Microsoft.Data.Sqlite.SqliteException or System.Security.Cryptography.CryptographicException) { }

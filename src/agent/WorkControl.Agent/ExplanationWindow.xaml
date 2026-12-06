@@ -8,7 +8,7 @@
         <TextBlock Margin="0,14,0,0" FontSize="16" TextWrapping="Wrap" Text="Чем вы занимались? Ответ будет сохранён на этом компьютере и передан уполномоченному администратору. Для продолжения необходим непустой ответ." />
         <TextBox x:Name="AnswerBox" Margin="0,18,0,0" MinHeight="140" FontSize="18" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxLength="1000" />
         <TextBlock x:Name="ErrorText" Margin="0,12,0,0" Foreground="DarkRed" TextWrapping="Wrap" />
-        <Button Margin="0,16,0,0" HorizontalAlignment="Left" Padding="20,12" FontSize="16" Content="Сохранить ответ и продолжить" Click="Save_Click" />
+        <Button x:Name="SaveButton" Margin="0,16,0,0" HorizontalAlignment="Left" Padding="20,12" FontSize="16" Content="Сохранить ответ и продолжить" Click="Save_Click" />
         <TextBlock Margin="0,18,0,0" TextWrapping="Wrap" Text="Это окно WorkControl, а не блокировка Windows. При ошибке сохранения обратитесь к администратору или в ИТ." />
       </StackPanel>
     </Border>

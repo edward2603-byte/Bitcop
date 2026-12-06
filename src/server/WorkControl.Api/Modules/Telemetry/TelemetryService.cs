@@ -43,26 +43,52 @@ public sealed class TelemetryService(WorkControlDbContext db)
             if (status.GetString() == "answered" && (!root.TryGetProperty("text", out text) || text.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(text.GetString()))) throw new ArgumentException("Пустой ответ недопустим.");
         }
 
-        var duplicate = await db.AgentEvents.AnyAsync(x => x.EventId == request.EventId, ct);
         var receivedAt = DateTimeOffset.UtcNow;
-        if (duplicate) return new AgentEventResponse(request.EventId, true, receivedAt);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+        // The conditional write holds the device row until commit. Revoke/delete
+        // cannot slip between checking its status and persisting/acknowledging data.
+        var active = await db.Devices.Where(x => x.Id == deviceId && x.Status == DeviceStatuses.Active)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSeenAtUtc, (DateTimeOffset?)receivedAt), ct);
+        if (active != 1) throw new KeyNotFoundException("Устройство не одобрено или отключено.");
 
-        var device = await db.Devices.SingleOrDefaultAsync(
-            x => x.Id == deviceId && x.Status == DeviceStatuses.Active, ct)
-            ?? throw new KeyNotFoundException("Устройство не одобрено или отключено.");
-        db.AgentEvents.Add(new AgentEvent
+        var existing = await db.AgentEvents.AsNoTracking().SingleOrDefaultAsync(x => x.EventId == request.EventId, ct);
+        if (existing is not null)
         {
-            Id = Guid.NewGuid(), DeviceId = device.Id, EventId = request.EventId, EventType = request.EventType,
+            var receipt = DuplicateReceipt(existing, deviceId, request);
+            await transaction.CommitAsync(ct);
+            return receipt;
+        }
+
+        var item = new AgentEvent
+        {
+            Id = Guid.NewGuid(), DeviceId = deviceId, EventId = request.EventId, EventType = request.EventType,
             OccurredAtUtc = request.OccurredAtUtc, ReceivedAtUtc = receivedAt, PayloadJson = request.PayloadJson
-        });
-        device.LastSeenAtUtc = receivedAt;
+        };
+        db.AgentEvents.Add(item);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException)
         {
-            if (await db.AgentEvents.AsNoTracking().AnyAsync(x => x.EventId == request.EventId, ct))
-                return new AgentEventResponse(request.EventId, true, DateTimeOffset.UtcNow);
+            // SaveChanges rolls back to its savepoint. Never ACK an unrelated
+            // event merely because a concurrent writer used the same EventId.
+            db.Entry(item).State = EntityState.Detached;
+            existing = await db.AgentEvents.AsNoTracking().SingleOrDefaultAsync(x => x.EventId == request.EventId, ct);
+            if (existing is not null)
+            {
+                var receipt = DuplicateReceipt(existing, deviceId, request);
+                await transaction.CommitAsync(ct);
+                return receipt;
+            }
             throw;
         }
+        await transaction.CommitAsync(ct);
         return new AgentEventResponse(request.EventId, false, receivedAt);
+    }
+
+    private static AgentEventResponse DuplicateReceipt(AgentEvent saved, Guid deviceId, AgentEventRequest request)
+    {
+        if (saved.DeviceId != deviceId || saved.EventType != request.EventType ||
+            !saved.OccurredAtUtc.EqualsExact(request.OccurredAtUtc) || saved.PayloadJson != request.PayloadJson)
+            throw new ArgumentException("Конфликт идентификатора события. Подтверждение не выдано.");
+        return new AgentEventResponse(saved.EventId, true, saved.ReceivedAtUtc);
     }
 }
