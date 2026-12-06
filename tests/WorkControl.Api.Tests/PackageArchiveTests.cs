@@ -78,6 +78,45 @@ public sealed class PackageArchiveTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(target));
     }
 
+    [Fact]
+    public void Atomic_publish_preserves_previous_installer_on_failed_verification_or_file_lock()
+    {
+        var target = Path.Combine(_root, "current.exe");
+        var candidate = Path.Combine(_root, "candidate.exe");
+        File.WriteAllText(target, "previous verified installer");
+        File.WriteAllText(candidate, "new verified installer");
+        string hash; using (var stream = File.OpenRead(candidate)) hash = Convert.ToHexString(SHA256.HashData(stream));
+
+        Assert.Throws<InvalidDataException>(() => AtomicFilePublisher.Publish(candidate, target, new string('0', 64)));
+        Assert.Equal("previous verified installer", File.ReadAllText(target));
+        Assert.True(File.Exists(candidate));
+
+        using (var locked = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => AtomicFilePublisher.Publish(candidate, target, hash));
+        Assert.Equal("previous verified installer", File.ReadAllText(target));
+        Assert.True(File.Exists(candidate));
+
+        AtomicFilePublisher.Publish(candidate, target, hash);
+        Assert.Equal("new verified installer", File.ReadAllText(target));
+        Assert.False(File.Exists(candidate));
+    }
+
+    [Fact]
+    public void Cleanup_refuses_unexpected_or_changed_files_and_preserves_everything()
+    {
+        var work = Path.Combine(_root, "owned-work"); Directory.CreateDirectory(work);
+        File.WriteAllText(Path.Combine(work, "expected.txt"), "expected");
+        var inventory = OwnedDirectory.Capture(work);
+        File.WriteAllText(Path.Combine(work, "unexpected.txt"), "retain");
+        Assert.Throws<InvalidDataException>(() => OwnedDirectory.DeleteCaptured(work, inventory));
+        Assert.Equal("expected", File.ReadAllText(Path.Combine(work, "expected.txt")));
+        Assert.Equal("retain", File.ReadAllText(Path.Combine(work, "unexpected.txt")));
+        File.Delete(Path.Combine(work, "unexpected.txt"));
+        File.WriteAllText(Path.Combine(work, "expected.txt"), "changed");
+        Assert.Throws<InvalidDataException>(() => OwnedDirectory.DeleteCaptured(work, inventory));
+        Assert.Equal("changed", File.ReadAllText(Path.Combine(work, "expected.txt")));
+    }
+
     private static MemoryStream Archive(params (string Name, string Text)[] files)
     {
         var stream = new MemoryStream();

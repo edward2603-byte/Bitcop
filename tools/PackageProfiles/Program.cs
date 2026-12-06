@@ -19,19 +19,35 @@ if (File.Exists(Path.Combine(repo, "AGENTS.md")) && args is ["--ci-fixture"])
     PackageArchive.Create(fixture, Path.Combine(repo, "artifacts", "ci-package.zip"), true);
     return 0;
 }
-if (!File.Exists(Path.Combine(repo, "AGENTS.md")) || args.Length != 1 || args[0] is not ("A" or "B" or "C" or "D"))
-{ Console.Error.WriteLine("Из корня репозитория: dotnet run --project tools/PackageProfiles -- A|B|C|D"); return 1; }
-var profile = args[0];
-var root = Path.Combine(repo, "release", "optimization", "profiles", profile);
-if (Directory.Exists(root)) { Console.Error.WriteLine("Каталог профиля уже существует; он не изменён: " + root); return 2; }
+if (!File.Exists(Path.Combine(repo, "AGENTS.md")) || args.Length != 1 || args[0] is not ("A" or "B" or "C" or "D" or "--republish-b"))
+{ Console.Error.WriteLine("Из корня репозитория: dotnet run --project tools/PackageProfiles -- A|B|C|D|--republish-b"); return 1; }
+var republish = args[0] == "--republish-b";
+var profile = republish ? "B" : args[0];
+var profileRoot = Path.Combine(repo, "release", "optimization", "profiles", profile);
+var root = republish ? Path.Combine(profileRoot, ".build-work") : profileRoot;
+if (!republish && Directory.Exists(root)) { Console.Error.WriteLine("Каталог профиля уже существует; он не изменён: " + root); return 2; }
 if (new DriveInfo(Path.GetPathRoot(root)!).AvailableFreeSpace < 900L * 1024 * 1024)
 { Console.Error.WriteLine("Для безопасного сравнения нужно не менее 900 МиБ свободного места."); return 3; }
-PackageArchive.RejectLinks(root);
-Directory.CreateDirectory(root);
-var stage = Path.Combine(root, "stage"); Directory.CreateDirectory(stage);
+FileStream? buildLock = null;
+var ownWorkspace = false;
+var publishedAll = false;
+var stage = Path.Combine(root, "stage");
 var contained = profile != "C"; var single = profile == "D"; var deduplicate = profile == "B";
 try
 {
+    PackageArchive.RejectLinks(profileRoot);
+    if (republish)
+    {
+        Directory.CreateDirectory(profileRoot);
+        var lockPath = Path.Combine(profileRoot, ".republish.lock");
+        PackageArchive.RejectLinks(lockPath);
+        buildLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (Directory.Exists(root) || File.Exists(root))
+            throw new IOException("Рабочий каталог уже существует и не изменён: " + root);
+    }
+    Directory.CreateDirectory(root);
+    ownWorkspace = true;
+    Directory.CreateDirectory(stage);
     async Task Run(string executable, params string[] arguments)
     {
         var info = new ProcessStartInfo(executable) { WorkingDirectory = repo, UseShellExecute = false, CreateNoWindow = true };
@@ -78,7 +94,10 @@ try
     var expected = Directory.EnumerateFiles(stage, "*", SearchOption.AllDirectories).ToDictionary(file => Path.GetRelativePath(stage, file), file => {
         using var data = File.OpenRead(file); return Convert.ToHexString(SHA256.HashData(data));
     });
-    PackageArchive.RejectLinks(stage); Directory.Delete(stage, true);
+    var beforePack = OwnedDirectory.Capture(stage);
+    if (beforePack.Files.Count != expected.Count || beforePack.Files.Any(pair => !expected.TryGetValue(pair.Key, out var hash) || hash != pair.Value))
+        throw new InvalidDataException("Состав временного комплекта изменился после упаковки.");
+    OwnedDirectory.DeleteCaptured(stage, beforePack);
     var unpack = Stopwatch.StartNew(); var allocated = GC.GetTotalAllocatedBytes();
     using (var payload = File.OpenRead(zip)) PackageArchive.Extract(payload, zipHash, stage);
     unpack.Stop(); allocated = GC.GetTotalAllocatedBytes() - allocated;
@@ -89,7 +108,10 @@ try
         using var data = File.OpenRead(file);
         if (!expected.TryGetValue(Path.GetRelativePath(stage, file), out var hash) || hash != Convert.ToHexString(SHA256.HashData(data))) throw new InvalidDataException("Нарушена целостность после упаковки.");
     }
-    Directory.Delete(stage, true);
+    var extracted = OwnedDirectory.Capture(stage);
+    if (extracted.Files.Count != expected.Count || extracted.Files.Any(pair => !expected.TryGetValue(pair.Key, out var hash) || hash != pair.Value))
+        throw new InvalidDataException("Состав распакованного комплекта изменился после проверки.");
+    OwnedDirectory.DeleteCaptured(stage, extracted);
     var publish = Path.Combine(root, "installer");
     await Run("dotnet", "publish", "tools/two-pc-pilot/OneClick/WorkControl.OneClick.csproj", "-c", "Release", "-r", "win-x64",
         "--self-contained", contained ? "true" : "false", "-p:PackageZip=" + zip, "-p:PublishSingleFile=true", "-p:EnableCompressionInSingleFile=" + (contained ? "true" : "false"),
@@ -99,19 +121,67 @@ try
     var temporaryRuntime = Path.Combine(root, "selftest-runtime");
     if (Directory.Exists(temporaryRuntime))
     {
-        PackageArchive.RejectLinks(temporaryRuntime);
-        foreach (var item in Directory.EnumerateFileSystemEntries(temporaryRuntime, "*", SearchOption.AllDirectories)) PackageArchive.RejectLinks(item);
-        Directory.Delete(temporaryRuntime, true);
+        var runtime = OwnedDirectory.Capture(temporaryRuntime);
+        OwnedDirectory.DeleteCaptured(temporaryRuntime, runtime);
     }
-    using var installerData = File.OpenRead(installer); var installerHash = Convert.ToHexString(SHA256.HashData(installerData));
+    string installerHash; long installerBytes;
+    using (var installerData = File.OpenRead(installer))
+    { installerBytes = installerData.Length; installerHash = Convert.ToHexString(SHA256.HashData(installerData)); }
     var report = new { profile, selfContained = contained, singleFileComponents = single, deduplicated = deduplicate,
-        executableBytes = installerData.Length, zipBytes = new FileInfo(zip).Length, expandedPackageBytes = folderBytes, agentBytes,
+        executableBytes = installerBytes, zipBytes = new FileInfo(zip).Length, expandedPackageBytes = folderBytes, agentBytes,
         unpackMilliseconds = unpack.Elapsed.TotalMilliseconds, unpackAllocatedBytes = allocated,
         fileCount = expected.Count, zipSha256 = zipHash, installerSha256 = installerHash, roundtripVerified = true,
         bootstrapSelfTestExitCode = 0, bootstrapSelfTestMilliseconds = selfTest.Elapsed.TotalMilliseconds,
         cleanWindowsInstallation = "NOT TESTED", generatedAtUtc = DateTimeOffset.UtcNow };
     var json = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
-    File.WriteAllText(Path.Combine(root, "size-report.json"), json, new UTF8Encoding(false)); Console.WriteLine(json);
+    File.WriteAllText(Path.Combine(root, "size-report.json"), json, new UTF8Encoding(false));
+    if (republish)
+    {
+        var target = Path.Combine(profileRoot, "installer", "Установить_WorkControl.exe");
+        PackageArchive.RejectLinks(target);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        AtomicFilePublisher.Publish(installer, target, installerHash);
+        // The executable is the commit point. If later steps fail, warn explicitly;
+        // the previously published archive and report are kept until replaced.
+        try
+        {
+            AtomicFilePublisher.Publish(zip, Path.Combine(profileRoot, "ClientPackage.zip"), zipHash);
+            var reportPath = Path.Combine(root, "size-report.json");
+            string reportHash; using (var data = File.OpenRead(reportPath)) reportHash = Convert.ToHexString(SHA256.HashData(data));
+            AtomicFilePublisher.Publish(reportPath, Path.Combine(profileRoot, "size-report.json"), reportHash);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Console.Error.WriteLine("Новый установщик опубликован, но ZIP или отчёт не обновлены: " + error.Message);
+            Console.Error.WriteLine("Файл EXE может не соответствовать ZIP/отчёту; проверьте хеши перед использованием.");
+            return 1;
+        }
+        Console.WriteLine("Установщик: " + target);
+        publishedAll = true;
+    }
+    Console.WriteLine(json);
     return 0;
 }
 catch (Exception error) { Console.Error.WriteLine(error); Console.Error.WriteLine("Незавершённый профиль: " + root); return 1; }
+finally
+{
+    if (republish && ownWorkspace && Directory.Exists(root))
+    {
+        try
+        {
+            if (publishedAll)
+            {
+                // All expected files were moved; only known empty directories may remain.
+                var installerDirectory = Path.Combine(root, "installer");
+                PackageArchive.RejectLinks(installerDirectory);
+                if (Directory.Exists(installerDirectory)) Directory.Delete(installerDirectory, false);
+                PackageArchive.RejectLinks(root);
+                Directory.Delete(root, false);
+            }
+            else Console.Error.WriteLine("Рабочий каталог сохранён после ошибки: " + root);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        { Console.Error.WriteLine("Рабочий каталог сохранён; удалите его только после проверки: " + root + ". Причина: " + error.Message); }
+    }
+    buildLock?.Dispose();
+}
