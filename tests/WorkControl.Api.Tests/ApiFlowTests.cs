@@ -123,6 +123,8 @@ public sealed class ApiFlowTests : IAsyncLifetime
         }
         times.Sort(); Assert.All(sizes, x => Assert.True(x > 0));
         _output.WriteLine($"100 devices, 30 events each; 20 warmed sequential in-process HTTP dashboard requests: median={times[9]:F3}ms p95={times[18]:F3}ms; response={sizes[0]} bytes. No network/TLS or concurrent clients.");
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        process.Refresh(); var cpuBefore = process.TotalProcessorTime;
         async Task<double> ConcurrentRequest()
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -135,7 +137,10 @@ public sealed class ApiFlowTests : IAsyncLifetime
         for (var wave = 0; wave < 4; wave++)
             parallel.AddRange(await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => ConcurrentRequest())));
         total.Stop(); parallel.Sort();
+        process.Refresh(); var cpuUsed = process.TotalProcessorTime - cpuBefore;
+        long FileBytes(string suffix) { var path = _databasePath + suffix; return File.Exists(path) ? new FileInfo(path).Length : 0; }
         _output.WriteLine($"Same fixture, 4 waves of 5 concurrent requests: median={parallel[9]:F3}ms p95={parallel[18]:F3}ms; total={total.Elapsed.TotalMilliseconds:F3}ms. No network/TLS.");
+        _output.WriteLine($"Entire test process during waves: cpu={cpuUsed.TotalMilliseconds:F3}ms, workingSetAfter={process.WorkingSet64} bytes, privateAfter={process.PrivateMemorySize64} bytes; synthetic db={FileBytes("")} wal={FileBytes("-wal")} shm={FileBytes("-shm")} bytes. End snapshots, not peaks or production service metrics.");
     }
 
     [Fact]
