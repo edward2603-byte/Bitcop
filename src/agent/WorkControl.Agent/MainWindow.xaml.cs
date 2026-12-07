@@ -389,8 +389,8 @@ public partial class MainWindow : Window
             var segments = data.Timeline.Segments;
             SegmentsList.ItemsSource = segments.Select(x => $"{Stamp(x.StartUtc)} — {Stamp(x.EndUtc)} · {Label(x.Kind)} · {Duration((long)(x.EndUtc - x.StartUtc).TotalSeconds)}").ToList();
             TimelineCanvas.Children.Clear();
-            // Show a full 24-hour day; future hours have no recorded state.
-            var total = TimeSpan.FromDays(1).TotalSeconds;
+            // Future time stays empty; local calendar days can have 23 or 25 hours.
+            var total = TimelineScale.DurationSeconds(data.Timeline.StartUtc, data.Timeline.EndUtc, data.Timeline.FullDayEndUtc);
             if (total > 0) foreach (var segment in segments)
             {
                 var rectangle = new Rectangle { Width = Math.Max(0, 960 * (segment.EndUtc - segment.StartUtc).TotalSeconds / total), Height = 28,

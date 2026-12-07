@@ -24,6 +24,7 @@ export type DashboardRow = {
 export type ActivityTimeline = {
   startUtc: string;
   endUtc: string;
+  fullDayEndUtc?: string | null;
   segments: { startUtc: string; endUtc: string; kind: 'active' | 'idle' | 'unknown' }[];
   markers: { timeUtc: string; kind: string }[];
   referenceMarkers?: { timeUtc: string; kind: string }[] | null;

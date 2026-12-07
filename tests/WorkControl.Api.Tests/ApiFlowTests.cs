@@ -300,6 +300,8 @@ public sealed class ApiFlowTests : IAsyncLifetime
         var historicalDate = DateOnly.FromDateTime(DateTime.Now.AddDays(-1));
         var history = await _client.GetFromJsonAsync<List<DashboardRow>>($"/api/dashboard?date={historicalDate:yyyy-MM-dd}");
         var historyTimeline = Assert.Single(history!, row => row.HasDevice).Timeline; Assert.NotNull(historyTimeline);
+        Assert.NotNull(historyTimeline.FullDayEndUtc);
+        Assert.Equal(historyTimeline.FullDayEndUtc, self.GetProperty("timeline").GetProperty("fullDayEndUtc").GetDateTimeOffset());
         Assert.Equal(Assert.Single(history!, row => row.HasDevice).ActiveSeconds, self.GetProperty("activeSeconds").GetInt64());
         Assert.Equal(Assert.Single(history!, row => row.HasDevice).IdleSeconds, self.GetProperty("idleSeconds").GetInt64());
         Assert.Equal(Assert.Single(history!, row => row.HasDevice).UnknownSeconds, self.GetProperty("unknownSeconds").GetInt64());

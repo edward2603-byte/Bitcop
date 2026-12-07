@@ -59,7 +59,7 @@ public sealed class ActivityQueryService(WorkControlDbContext db)
 
     public static (ActivitySummary Summary, TimelineResponse Timeline) Calculate(IReadOnlyCollection<AgentEvent> events, ActivityDay day, int gap)
     {
-        var timeline = ActivityTimeline.Build(events, day.Start, day.End, gap) with { ReferenceMarkers = day.ReferenceMarkers, TimeZone = day.TimeZone };
+        var timeline = ActivityTimeline.Build(events, day.Start, day.End, gap) with { ReferenceMarkers = day.ReferenceMarkers, TimeZone = day.TimeZone, FullDayEndUtc = day.FullDayEndUtc };
         return (ActivityMetrics.FromTimeline(events, timeline), timeline);
     }
 }

@@ -14,10 +14,15 @@ const time = (value: string) => new Date(value).toLocaleTimeString('ru-RU');
 export function ActivityTimeline({ timeline }: { timeline?: TimelineData }) {
   const [zoom, setZoom] = useState(1);
   if (!timeline) return <p>Хронология недоступна для этой версии сервера.</p>;
-  // The axis always represents the full day; an unfinished day has an empty remainder.
-  const total = 24 * 3600000;
   const start = new Date(timeline.startUtc).getTime();
-  const ticks = Array.from({ length: 24 }, (_, index) => start + index * 3600000);
+  // The server provides the next local midnight, including 23/25-hour DST days.
+  // Older servers omit it; their unfinished days keep the original 24-hour scale.
+  const fullEnd = timeline.fullDayEndUtc ? new Date(timeline.fullDayEndUtc).getTime() : NaN;
+  const fullDuration = fullEnd - start;
+  const observedDuration = new Date(timeline.endUtc).getTime() - start;
+  const total = Number.isFinite(fullDuration) && fullDuration > 0 && fullDuration <= 48 * 3600000
+    ? fullDuration : observedDuration > 24 * 3600000 && observedDuration <= 48 * 3600000 ? observedDuration : 24 * 3600000;
+  const ticks = Array.from({ length: Math.ceil(total / 3600000) }, (_, index) => start + index * 3600000);
   const visibleMarkers = timeline.markers.filter(marker => marker.kind !== 'delivery.unavailable' && marker.kind !== 'delivery.restored');
   return <div className="timeline-detail">
     <p>Выбранный день сервера ({timeline.timeZone ?? 'часовой пояс сервера'}). Данные сегодня показаны до текущего момента; оставшаяся часть дня пуста. Время отметок показано по часам браузера.</p>

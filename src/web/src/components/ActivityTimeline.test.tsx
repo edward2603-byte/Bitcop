@@ -21,3 +21,26 @@ it('показывает оценки, неизвестное время и от
   expect(screen.queryByText(/Доставка событий недоступна/)).not.toBeInTheDocument();
   expect(screen.getByText(/Отсутствие отметки не доказывает/)).toBeInTheDocument();
 });
+
+it.each([
+  ['2026-03-08T05:00:00Z', '2026-03-09T04:00:00Z', 23],
+  ['2026-11-01T04:00:00Z', '2026-11-02T05:00:00Z', 25]
+] as const)('масштабирует сутки перевода часов: %s — %s', (start, end, hours) => {
+  const view = render(<ActivityTimeline timeline={{ startUtc: start, endUtc: end, fullDayEndUtc: end,
+    segments: [{ startUtc: start, endUtc: end, kind: 'active' }], markers: [] }} />);
+  expect(view.container.querySelector('[aria-label="Часовая шкала"]')!.children).toHaveLength(hours);
+  expect(view.container.querySelector('.timeline-active')).toHaveStyle({ width: '100%' });
+});
+
+it('не закрашивает оставшуюся часть текущих сокращённых суток', () => {
+  const view = render(<ActivityTimeline timeline={{ startUtc: '2026-03-08T05:00:00Z', endUtc: '2026-03-08T13:00:00Z',
+    fullDayEndUtc: '2026-03-09T04:00:00Z', segments: [{ startUtc: '2026-03-08T05:00:00Z', endUtc: '2026-03-08T13:00:00Z', kind: 'active' }], markers: [] }} />);
+  expect(view.container.querySelector('[aria-label="Часовая шкала"]')!.children).toHaveLength(23);
+  expect(view.container.querySelector('.timeline-active')).toHaveStyle({ width: `${100 * 8 / 23}%` });
+});
+
+it('поддерживает ответ прежнего сервера без границы суток', () => {
+  const view = render(<ActivityTimeline timeline={{ startUtc: '2026-01-01T00:00:00Z', endUtc: '2026-01-01T08:00:00Z',
+    segments: [{ startUtc: '2026-01-01T00:00:00Z', endUtc: '2026-01-01T08:00:00Z', kind: 'active' }], markers: [] }} />);
+  expect(view.container.querySelector('[aria-label="Часовая шкала"]')!.children).toHaveLength(24);
+});

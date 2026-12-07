@@ -5,7 +5,7 @@ namespace WorkControl.Api.Modules.Telemetry;
 
 public sealed record TimelineSegment(DateTimeOffset StartUtc, DateTimeOffset EndUtc, string Kind);
 public sealed record TimelineMarker(DateTimeOffset TimeUtc, string Kind);
-public sealed record TimelineResponse(DateTimeOffset StartUtc, DateTimeOffset EndUtc, IReadOnlyList<TimelineSegment> Segments, IReadOnlyList<TimelineMarker> Markers, IReadOnlyList<TimelineMarker>? ReferenceMarkers = null, string? TimeZone = null);
+public sealed record TimelineResponse(DateTimeOffset StartUtc, DateTimeOffset EndUtc, IReadOnlyList<TimelineSegment> Segments, IReadOnlyList<TimelineMarker> Markers, IReadOnlyList<TimelineMarker>? ReferenceMarkers = null, string? TimeZone = null, DateTimeOffset? FullDayEndUtc = null);
 
 public static class ActivityTimeline
 {

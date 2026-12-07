@@ -1,7 +1,7 @@
 namespace WorkControl.Api.Modules.Telemetry;
 
 // One calendar projection is shared by the dashboard and the device self-view.
-public sealed record ActivityDay(DateTimeOffset Start, DateTimeOffset End, IReadOnlyList<TimelineMarker> ReferenceMarkers, string TimeZone)
+public sealed record ActivityDay(DateTimeOffset Start, DateTimeOffset End, IReadOnlyList<TimelineMarker> ReferenceMarkers, string TimeZone, DateTimeOffset? FullDayEndUtc = null)
 {
     public static ActivityDay? Create(DateOnly? requested, DateTimeOffset now, TimeZoneInfo zone)
     {
@@ -12,7 +12,8 @@ public sealed record ActivityDay(DateTimeOffset Start, DateTimeOffset End, IRead
         var localEnd = selected.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
         if (zone.IsInvalidTime(localStart) || zone.IsAmbiguousTime(localStart) || zone.IsInvalidTime(localEnd) || zone.IsAmbiguousTime(localEnd)) return null;
         var start = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localStart, zone));
-        var end = selected == today ? now : new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localEnd, zone));
+        var fullDayEnd = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localEnd, zone));
+        var end = selected == today ? now : fullDayEnd;
         var markers = new List<TimelineMarker>();
         foreach (var (hour, kind) in new[] { (9, "reference.start"), (13, "reference.lunch-start"), (14, "reference.lunch-end"), (18, "reference.end") })
         {
@@ -21,6 +22,6 @@ public sealed record ActivityDay(DateTimeOffset Start, DateTimeOffset End, IRead
             var point = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zone));
             if (point >= start && point <= end) markers.Add(new TimelineMarker(point, kind));
         }
-        return new(start, end, markers, zone.Id);
+        return new(start, end, markers, zone.Id, fullDayEnd);
     }
 }

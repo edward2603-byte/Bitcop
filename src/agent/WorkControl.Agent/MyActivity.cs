@@ -6,7 +6,7 @@ namespace WorkControl.Agent;
 
 public sealed record MyActivitySegment(DateTimeOffset StartUtc, DateTimeOffset EndUtc, string Kind);
 public sealed record MyActivityMarker(DateTimeOffset TimeUtc, string Kind);
-public sealed record MyActivityTimeline(DateTimeOffset StartUtc, DateTimeOffset EndUtc, IReadOnlyList<MyActivitySegment> Segments, string? TimeZone, IReadOnlyList<MyActivityMarker>? ReferenceMarkers);
+public sealed record MyActivityTimeline(DateTimeOffset StartUtc, DateTimeOffset EndUtc, IReadOnlyList<MyActivitySegment> Segments, string? TimeZone, IReadOnlyList<MyActivityMarker>? ReferenceMarkers, DateTimeOffset? FullDayEndUtc = null);
 public sealed record MyActivityResponse(long ActiveSeconds, long IdleSeconds, long UnknownSeconds, DateTimeOffset? FirstSignalUtc,
     DateTimeOffset? LastSignalUtc, string ActivityState, MyActivityTimeline Timeline);
 
