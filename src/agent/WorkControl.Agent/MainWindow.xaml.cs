@@ -479,11 +479,14 @@ public partial class MainWindow : Window
 
     private void RecordKnownInactive(DateTimeOffset start, DateTimeOffset end)
     {
-        if (end <= start || (end - start).TotalSeconds <= _activityOptions.LongAbsenceThresholdSeconds || _idlePeriod is not null || !HasCredential()) return;
-        var settings = AgentSettings.Load();
-        var period = new IdlePeriod(Guid.NewGuid(), _observationSessionId, settings.AgentId, AgentProfile.IsRealPilot ? "real" : "local", start, end, false, null, null, "pending", null);
-        try { _store.SaveIdlePeriod(period, end); _idlePeriod = period; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { StatusText.Text = "Не удалось сохранить период неактивности."; }
+        IdleTickGuard.Run(() =>
+        {
+            if (end <= start || (end - start).TotalSeconds <= _activityOptions.LongAbsenceThresholdSeconds || _idlePeriod is not null || !HasCredential()) return;
+            var settings = AgentSettings.Load();
+            var period = new IdlePeriod(Guid.NewGuid(), _observationSessionId, settings.AgentId, AgentProfile.IsRealPilot ? "real" : "local", start, end, false, null, null, "pending", null);
+            _store.SaveIdlePeriod(period, end);
+            _idlePeriod = period;
+        }, () => StatusText.Text = "Не удалось сохранить период неактивности.");
     }
 
     private void QueueMarker(string eventType)
@@ -496,7 +499,7 @@ public partial class MainWindow : Window
             var payload = JsonSerializer.Serialize(new { sessionId = _observationSessionId, testMode = AgentProfile.IsRealPilot ? "real" : AgentProfile.IsSyntheticPilot ? "synthetic" : "local" });
             _store.Enqueue(new AgentControlEvent(Guid.NewGuid(), settings.AgentId, eventType, DateTimeOffset.UtcNow, payload));
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or JsonException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or Microsoft.Data.Sqlite.SqliteException or JsonException or InvalidOperationException)
         {
             Dispatcher.BeginInvoke(() => StatusText.Text = "Не удалось сохранить системное событие. Проверьте очередь агента.");
         }

@@ -10,6 +10,8 @@ public sealed class IdleTickGuardTests
     [Theory]
     [InlineData("io")]
     [InlineData("permission")]
+    [InlineData("security")]
+    [InlineData("crypto")]
     [InlineData("json")]
     [InlineData("sqlite")]
     public void Profile_or_queue_failure_is_reported_and_next_tick_can_run(string kind)
@@ -18,6 +20,8 @@ public sealed class IdleTickGuardTests
         {
             "io" => new IOException("synthetic"),
             "permission" => new UnauthorizedAccessException("synthetic"),
+            "security" => new System.Security.SecurityException("synthetic"),
+            "crypto" => new System.Security.Cryptography.CryptographicException("synthetic"),
             "json" => new JsonException("synthetic"),
             _ => new SqliteException("synthetic", 5)
         };
