@@ -26,7 +26,7 @@ public sealed class TelemetryReceiptTests
         db.Devices.AddRange(first, second); await db.SaveChangesAsync();
         var request = new AgentEventRequest(Guid.NewGuid(), "activity.status", DateTimeOffset.UtcNow.AddMinutes(-1), "{\"state\":\"active\"}");
         var service = new TelemetryService(db);
-        await service.AcceptAsync(first.Id, request, default);
+        await service.AcceptAsync(first.Id, first.Credentials.Single().Id, request, default);
         var changed = difference switch
         {
             "payload" => request with { PayloadJson = "{\"state\":\"idle\"}" },
@@ -35,7 +35,8 @@ public sealed class TelemetryReceiptTests
             "offset" => request with { OccurredAtUtc = request.OccurredAtUtc.ToOffset(TimeSpan.FromHours(5)) },
             _ => request
         };
-        await Assert.ThrowsAsync<ArgumentException>(() => service.AcceptAsync(difference == "device" ? second.Id : first.Id, changed, default));
+        var selected = difference == "device" ? second : first;
+        await Assert.ThrowsAsync<ArgumentException>(() => service.AcceptAsync(selected.Id, selected.Credentials.Single().Id, changed, default));
         var saved = Assert.Single(await db.AgentEvents.AsNoTracking().ToListAsync());
         Assert.Equal(first.Id, saved.DeviceId);
         Assert.Equal(request.PayloadJson, saved.PayloadJson);
@@ -49,10 +50,10 @@ public sealed class TelemetryReceiptTests
         await using var db = CreateContext(connection); await db.Database.EnsureCreatedAsync();
         var device = NewDevice(); db.Devices.Add(device); await db.SaveChangesAsync();
         var request = new AgentEventRequest(Guid.NewGuid(), "agent.start", DateTimeOffset.UtcNow.AddMinutes(-1), null);
-        var first = await new TelemetryService(db).AcceptAsync(device.Id, request, default);
+        var first = await new TelemetryService(db).AcceptAsync(device.Id, device.Credentials.Single().Id, request, default);
         // A fresh context models a retry after the first HTTP response was lost.
         await using var retryDb = CreateContext(connection);
-        var replay = await new TelemetryService(retryDb).AcceptAsync(device.Id, request, default);
+        var replay = await new TelemetryService(retryDb).AcceptAsync(device.Id, device.Credentials.Single().Id, request, default);
         Assert.True(replay.Duplicate);
         Assert.Equal(first.ReceivedAtUtc, replay.ReceivedAtUtc);
         Assert.Equal(1, await retryDb.AgentEvents.CountAsync());
@@ -66,15 +67,17 @@ public sealed class TelemetryReceiptTests
         var device = NewDevice(); db.Devices.Add(device); await db.SaveChangesAsync();
         var request = new AgentEventRequest(Guid.NewGuid(), "agent.start", DateTimeOffset.UtcNow.AddMinutes(-1), null);
         var service = new TelemetryService(db);
-        await service.AcceptAsync(device.Id, request, default);
+        await service.AcceptAsync(device.Id, device.Credentials.Single().Id, request, default);
         device.Status = DeviceStatuses.Revoked; await db.SaveChangesAsync();
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => service.AcceptAsync(device.Id, request, default));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => service.AcceptAsync(device.Id, device.Credentials.Single().Id, request, default));
     }
 
     private static WorkControlDbContext CreateContext(SqliteConnection connection) =>
         new(new DbContextOptionsBuilder<WorkControlDbContext>().UseSqlite(connection).Options);
-    private static Device NewDevice() => new()
+    private static Device NewDevice()
     {
-        Id = Guid.NewGuid(), AgentId = Guid.NewGuid().ToString("N"), ComputerName = "SYNTHETIC", Status = DeviceStatuses.Active
-    };
+        var device = new Device { Id = Guid.NewGuid(), AgentId = Guid.NewGuid().ToString("N"), ComputerName = "SYNTHETIC", Status = DeviceStatuses.Active };
+        device.Credentials.Add(new AgentCredential { Id = Guid.NewGuid(), KeyId = Guid.NewGuid(), DeviceId = device.Id, SecretHash = [1], ExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(1) });
+        return device;
+    }
 }

@@ -9,9 +9,8 @@ public sealed class AgentCredentialStore
 
     public void Save(string secret)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(SecretPath)!);
         var encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(secret), null, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(SecretPath, encrypted);
+        AtomicProfileFile.Write(SecretPath, encrypted);
     }
 
     public string? Load()

@@ -85,6 +85,60 @@ public sealed class ApiFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Synthetic_dashboard_100_devices_reports_http_latency_and_response_size()
+    {
+        using (var scope = _factory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+            var groupId = await db.WorkGroups.Select(x => x.Id).FirstAsync();
+            var now = DateTimeOffset.UtcNow;
+            for (var n = 0; n < 100; n++)
+            {
+                var employee = new Employee { Id = Guid.NewGuid(), WorkGroupId = groupId, DisplayName = $"SYNTHETIC-{n:000}" };
+                var device = new Device { Id = Guid.NewGuid(), EmployeeId = employee.Id, AgentId = $"synthetic-load-{n}", ComputerName = $"SYNTHETIC-{n:000}", Status = DeviceStatuses.Active };
+                db.Employees.Add(employee); db.Devices.Add(device);
+                for (var i = 0; i < 30; i++)
+                {
+                    var time = now.AddSeconds(-30 * i);
+                    db.AgentEvents.Add(new AgentEvent { Id = Guid.NewGuid(), DeviceId = device.Id, EventId = Guid.NewGuid(), EventType = "activity.status", OccurredAtUtc = time,
+                        ReceivedAtUtc = time, PayloadJson = "{\"state\":\"active\",\"testMode\":\"synthetic\"}" });
+                }
+            }
+            await db.SaveChangesAsync();
+        }
+        await LoginAsync("admin@test.local", Password);
+        var times = new List<double>(); var sizes = new List<int>();
+        for (var i = 0; i < 25; i++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            using var response = await _client!.GetAsync("/api/dashboard?includeDetails=false");
+            var content = await response.Content.ReadAsByteArrayAsync(); watch.Stop();
+            response.EnsureSuccessStatusCode();
+            if (i == 0)
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(content);
+                Assert.Equal(100, json.RootElement.EnumerateArray().Count(row => row.GetProperty("hasDevice").GetBoolean()));
+            }
+            if (i >= 5) { times.Add(watch.Elapsed.TotalMilliseconds); sizes.Add(content.Length); }
+        }
+        times.Sort(); Assert.All(sizes, x => Assert.True(x > 0));
+        _output.WriteLine($"100 devices, 30 events each; 20 warmed sequential in-process HTTP dashboard requests: median={times[9]:F3}ms p95={times[18]:F3}ms; response={sizes[0]} bytes. No network/TLS or concurrent clients.");
+        async Task<double> ConcurrentRequest()
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            using var response = await _client!.GetAsync("/api/dashboard?includeDetails=false");
+            var content = await response.Content.ReadAsByteArrayAsync(); watch.Stop();
+            response.EnsureSuccessStatusCode(); Assert.True(content.Length > 0);
+            return watch.Elapsed.TotalMilliseconds;
+        }
+        var parallel = new List<double>(); var total = System.Diagnostics.Stopwatch.StartNew();
+        for (var wave = 0; wave < 4; wave++)
+            parallel.AddRange(await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => ConcurrentRequest())));
+        total.Stop(); parallel.Sort();
+        _output.WriteLine($"Same fixture, 4 waves of 5 concurrent requests: median={parallel[9]:F3}ms p95={parallel[18]:F3}ms; total={total.Elapsed.TotalMilliseconds:F3}ms. No network/TLS.");
+    }
+
+    [Fact]
     public async Task Protected_enrollment_approval_event_duplicate_dashboard_logout_form_one_chain()
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client!.GetAsync("/api/dashboard")).StatusCode);

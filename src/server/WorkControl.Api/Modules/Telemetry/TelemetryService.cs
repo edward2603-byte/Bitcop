@@ -9,7 +9,7 @@ namespace WorkControl.Api.Modules.Telemetry;
 
 public sealed class TelemetryService(WorkControlDbContext db)
 {
-    public async Task<AgentEventResponse> AcceptAsync(Guid deviceId, AgentEventRequest request, CancellationToken ct)
+    public async Task<AgentEventResponse> AcceptAsync(Guid deviceId, Guid credentialId, AgentEventRequest request, CancellationToken ct)
     {
         if (request.EventId == Guid.Empty) throw new ArgumentException("Не задан EventId.");
         if (string.IsNullOrWhiteSpace(request.EventType) || request.EventType.Length > 64) throw new ArgumentException("Некорректный тип события.");
@@ -50,6 +50,13 @@ public sealed class TelemetryService(WorkControlDbContext db)
         var active = await db.Devices.Where(x => x.Id == deviceId && x.Status == DeviceStatuses.Active)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSeenAtUtc, (DateTimeOffset?)receivedAt), ct);
         if (active != 1) throw new KeyNotFoundException("Устройство не одобрено или отключено.");
+
+        // Rotation/revocation also locks the device first. Recheck the credential
+        // under that lock: HTTP authentication may have happened before rotation.
+        var credential = await db.AgentCredentials.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == credentialId && x.DeviceId == deviceId, ct);
+        if (credential is null || credential.RevokedAtUtc is not null || credential.ExpiresAtUtc <= DateTimeOffset.UtcNow)
+            throw new KeyNotFoundException("Учётные данные устройства отозваны или истекли.");
 
         var existing = await db.AgentEvents.AsNoTracking().SingleOrDefaultAsync(x => x.EventId == request.EventId, ct);
         if (existing is not null)

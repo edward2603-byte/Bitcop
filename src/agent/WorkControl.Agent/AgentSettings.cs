@@ -19,8 +19,8 @@ public sealed record AgentSettings(string ApiUrl, string AgentId, Guid? DeviceId
 
     public void Save()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        var json = JsonSerializer.SerializeToUtf8Bytes(this, new JsonSerializerOptions { WriteIndented = true });
+        AtomicProfileFile.Write(SettingsPath, json);
     }
 
     public static void EnsureApiUrl(string apiUrl)

@@ -116,7 +116,9 @@ public partial class MainWindow : Window
         foreach (var item in Directory.EnumerateFileSystemEntries(profile))
         {
             RejectLink(item);
-            if (Directory.Exists(item) || !allowed.Contains(Path.GetFileName(item), StringComparer.OrdinalIgnoreCase)) throw new InvalidOperationException("В папке данных найден неизвестный файл; удаление остановлено.");
+            var name = Path.GetFileName(item);
+            if (Directory.Exists(item) || (!allowed.Contains(name, StringComparer.OrdinalIgnoreCase) && !ProfileTemporaryFile.IsOwned(name)))
+                throw new InvalidOperationException("В папке данных найден неизвестный файл; удаление остановлено.");
         }
     }
     private static void RejectLink(string path) { if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Обнаружена ссылка; удаление остановлено."); }
@@ -143,6 +145,7 @@ public partial class MainWindow : Window
             var exe = Path.Combine(version, "WorkControl.Agent.exe");
             File.WriteAllText(exe, "test");
             File.WriteAllText(Path.Combine(profile, "agent-settings.json"), "{}");
+            File.WriteAllText(Path.Combine(profile, ".agent-settings.json." + Guid.NewGuid().ToString("N") + ".tmp"), "test");
             if (PlanVersionRemoval(versions).Count != 1 || !IsOwnedRunValue($"\"{exe}\" --real-pilot --autostart", versions) || IsOwnedRunValue("other", versions)) throw new InvalidOperationException("Не пройдена проверка обнаружения клиента.");
             ValidateProfile(profile);
             var unknown = Path.Combine(profile, "unknown-file.txt");

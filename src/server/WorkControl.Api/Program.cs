@@ -515,7 +515,8 @@ app.MapPost("/api/agent/v1/enroll", async (EnrollAgentRequest request, AgentSecu
 }).RequireRateLimiting("enroll");
 app.MapPost("/api/agent/v1/events", async (AgentEventRequest request, ClaimsPrincipal principal, TelemetryService service, CancellationToken ct) =>
 {
-    try { return Results.Ok(await service.AcceptAsync(GetUserId(principal)!.Value, request, ct)); }
+    if (!Guid.TryParse(principal.FindFirstValue("credential_id"), out var credentialId)) return Results.Forbid();
+    try { return Results.Ok(await service.AcceptAsync(GetUserId(principal)!.Value, credentialId, request, ct)); }
     catch (ArgumentException error) { return Results.BadRequest(new { message = error.Message }); }
     catch (KeyNotFoundException) { return Results.Forbid(); }
 }).RequireAuthorization("ActiveAgent");

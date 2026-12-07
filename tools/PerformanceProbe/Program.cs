@@ -70,15 +70,21 @@ async Task<(ActivitySummary[] Results, int Loaded)> Current()
 async Task<object> Measure(Func<Task<(ActivitySummary[] Results, int Loaded)>> action, ActivitySummary[] expected)
 {
     var timings = new List<double>(); var allocations = new List<long>(); var counts = new List<int>(); var loaded = 0;
+    var cpuTimes = new List<double>(); var workingSet = new List<long>(); var privateBytes = new List<long>();
+    using var process = Process.GetCurrentProcess();
     for (var n = 0; n < 3; n++)
     {
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        process.Refresh(); var cpuBefore = process.TotalProcessorTime;
         probe.Count = 0; var bytes = GC.GetTotalAllocatedBytes(); var watch = Stopwatch.StartNew();
         var result = await action(); watch.Stop();
+        process.Refresh(); cpuTimes.Add((process.TotalProcessorTime - cpuBefore).TotalMilliseconds);
+        workingSet.Add(process.WorkingSet64); privateBytes.Add(process.PrivateMemorySize64);
         if (!result.Results.SequenceEqual(expected)) throw new InvalidDataException("Показатели изменились.");
         timings.Add(watch.Elapsed.TotalMilliseconds); allocations.Add(GC.GetTotalAllocatedBytes() - bytes); counts.Add(probe.Count); loaded = result.Loaded;
     }
-    return new { milliseconds = timings, allocatedBytes = allocations, sqlCommands = counts, materializedRows = loaded };
+    return new { milliseconds = timings, cpuMilliseconds = cpuTimes, workingSetBytesAfter = workingSet, privateBytesAfter = privateBytes,
+        allocatedBytes = allocations, sqlCommands = counts, materializedRows = loaded };
 }
 Console.WriteLine("Warm-up baseline (full-history Include)");
 var reference = (await Old()).Results; await Current(); // Warm-up excluded.
