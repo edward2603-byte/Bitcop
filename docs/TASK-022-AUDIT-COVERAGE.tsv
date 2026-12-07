@@ -52,13 +52,13 @@ docs/WorkControl_TASK-003_FULL.md	не проверен в TASK-022	25b951e
 docs/СБВ.md	не проверен в TASK-022	25b951e
 global.json	не проверен в TASK-022	25b951e
 manager.bat	не проверен в TASK-022	25b951e
-scripts/bootstrap-admin.ps1	не проверен в TASK-022	25b951e
-scripts/prepare-pilot.ps1	не проверен в TASK-022	25b951e
-scripts/start-pilot.ps1	не проверен в TASK-022	25b951e
+scripts/bootstrap-admin.ps1	прочитан; синтаксис проверен; создание администратора не запускалось	25b951e
+scripts/prepare-pilot.ps1	прочитан; синтаксис проверен; фактическая публикация не запускалась	25b951e
+scripts/start-pilot.ps1	прочитан; синтаксис проверен; реальный сервер не запускался	25b951e
 src/agent/WorkControl.Agent/ActivityCaptureCoordinator.cs	проверен; ограничения см. реестр	25b951e
 src/agent/WorkControl.Agent/ActivityOptions.cs	прочитан; проверка положительных порогов и непустого ответа	TASK-022
 src/agent/WorkControl.Agent/AdminAuthentication.cs	проверен; тесты роли и неполного ответа сервера	TASK-022
-src/agent/WorkControl.Agent/AdminLoginWindow.cs	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/AdminLoginWindow.cs	прочитан; исправлена обработка отказа доступа к профилю	25b951e
 src/agent/WorkControl.Agent/AgentCredentialStore.cs	проверен; ограничения см. реестр	25b951e
 src/agent/WorkControl.Agent/AgentEventDispatcher.cs	проверен; ограничения см. реестр	25b951e
 src/agent/WorkControl.Agent/AgentProfile.cs	проверен; ограничения см. реестр	25b951e
@@ -72,7 +72,7 @@ src/agent/WorkControl.Agent/LocalEventStore.cs	проверен; исправл�
 src/agent/WorkControl.Agent/MainWindow.xaml	прочитан; WPF компилируется; реальный UX/DPI отдельно	TASK-022
 src/agent/WorkControl.Agent/MainWindow.xaml.cs	проверен; исправлен; ограничения см. реестр	25b951e
 src/agent/WorkControl.Agent/ManagedStartup.cs	проверен; ограничения см. реестр	25b951e
-src/agent/WorkControl.Agent/MyActivity.cs	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/MyActivity.cs	прочитан; поведение при отказах проверено частично	25b951e
 src/agent/WorkControl.Agent/TrayIconFactory.cs	прочитан; освобождение GDI handles проверено статически	TASK-022
 src/agent/WorkControl.Agent/UserActivityProbe.cs	проверен; ограничения см. реестр	25b951e
 src/agent/WorkControl.Agent/WorkControl.Agent.csproj	прочитан; сборка .NET/WPF проверена	TASK-022
@@ -113,15 +113,15 @@ src/web/src/App.test.tsx	проверен; ограничения см. реес
 src/web/src/App.tsx	проверен; ограничения см. реестр	25b951e
 src/web/src/api/auth.ts	проверен; ограничения см. реестр	25b951e
 src/web/src/api/dashboard.test.ts	не проверен в TASK-022	25b951e
-src/web/src/api/dashboard.ts	не проверен в TASK-022	25b951e
+src/web/src/api/dashboard.ts	прочитан; ограничение параллельности и отмена проверены тестами	25b951e
 src/web/src/components/ActivityTimeline.test.tsx	не проверен в TASK-022	25b951e
 src/web/src/components/ActivityTimeline.tsx	не проверен в TASK-022	25b951e
 src/web/src/components/DayStructure.test.tsx	не проверен в TASK-022	25b951e
 src/web/src/components/DayStructure.tsx	проверен; исправлена гонка позднего ответа после некорректного периода	TASK-022
 src/web/src/components/EmployeeActions.test.tsx	проверен; исправлен; ограничения см. реестр	25b951e
 src/web/src/components/EmployeeActions.tsx	проверен; исправлен; ограничения см. реестр	25b951e
-src/web/src/components/EmployeeCreation.test.tsx	не проверен в TASK-022	25b951e
-src/web/src/components/EmployeeCreation.tsx	не проверен в TASK-022	25b951e
+src/web/src/components/EmployeeCreation.test.tsx	прочитан; добавлен тест ошибки обновления после сохранения	25b951e
+src/web/src/components/EmployeeCreation.tsx	частично проверен; исправлено сообщение при ошибке обновления	25b951e
 src/web/src/components/IdleExplanations.test.tsx	проверен; исправлен; ограничения см. реестр	25b951e
 src/web/src/components/IdleExplanations.tsx	проверен; исправлен; ограничения см. реестр	25b951e
 src/web/src/components/ScheduleSummary.tsx	не проверен в TASK-022	25b951e

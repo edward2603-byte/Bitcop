@@ -35,8 +35,8 @@ public sealed class AdminLoginWindow : Window
             if (!await AdminAuthentication.VerifyAsync(client, url, _email.Text, _password.Password)) { _message.Text = "Не удалось войти как администратор. Проверьте учётные данные или повторите попытку позже."; return; }
             _password.Clear(); DialogResult = true;
         }
-        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or InvalidOperationException or JsonException or IOException)
-        { _message.Text = "Не удалось проверить доступ. Убедитесь, что сервер доступен и сертификат доверен."; }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or InvalidOperationException or JsonException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { _message.Text = "Не удалось проверить доступ. Проверьте настройки клиента, доступ к профилю и соединение с сервером."; }
         finally { _password.Clear(); _submit.IsEnabled = true; }
     }
 }
