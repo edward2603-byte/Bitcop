@@ -49,7 +49,7 @@
 
 | Команда | Результат |
 |---|---|
-| `dotnet test tests/WorkControl.Api.Tests/WorkControl.Api.Tests.csproj -c Release --no-restore --verbosity quiet` | exit 0; 195/195; 113 с; после запуска добавлен отдельный тест старого формата |
+| `dotnet test tests/WorkControl.Api.Tests/WorkControl.Api.Tests.csproj -c Release --no-restore --verbosity quiet` | exit 0; 197/197; 1 мин 48 с; после проверки очистки тестовых файлов миграции |
 | `dotnet test ... --filter FullyQualifiedName~TimelineScaleTests` | exit 0; 5/5, включая старый клиент и старый формат ответа |
 | `dotnet test ... --filter FullyQualifiedName~ProfileRegistrationTests` | exit 0; 9/9, включая принудительное завершение отдельного тестового процесса |
 | `dotnet test ... --filter FullyQualifiedName~IdleTickGuardTests` | exit 0; 7/7, включая SecurityException и CryptographicException |
@@ -70,7 +70,7 @@ OneClick требует проверенного PackageZip; в этой кон�
 |---|---:|---:|---|
 | Расчёт плотных суток, Release медиана | 9,856 мс | 5,991 мс | 100 прогретых запусков, одинаковые 2 880 событий |
 | Выделения за тот же расчёт | 6 086 422 Б | 4 588 488 Б | Не RAM процесса; см. BENCHMARKS |
-| .NET тесты | 112 | 195 | Полный запуск; совместимость старого формата затем проверена отдельно |
+| .NET тесты | 112 | 197 | Полный запуск, включая проверку совместимости старого формата |
 | Веб-тесты | 19 | 31 | Полный запуск, включая шкалу в дни перехода часов |
 | API p95 | Не измерено заново | 62–164 мс последовательно, 189–198 мс при 5 одновременных запросах | 100 устройств, по 30 событий, 20 запросов к in-process серверу; сеть и длительная нагрузка не измерены |
 | API p95, полные сутки | Не измерено заново | 2 463,5 мс | 100 устройств по 2 880 событий, 10 последовательных запросов TestServer; малый объём выборки, реальная сеть и конкуренция не измерены |

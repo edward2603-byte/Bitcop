@@ -5,21 +5,21 @@ path	status	baseline
 AGENTS.md	проверен; ограничения см. реестр	25b951e
 README.md	прочитан; исправлено описание данных и подключения	25b951e
 bootstrap-admin.bat	прочитан; фактическое создание администратора не запускалось	25b951e
-docs/AGENT_SECURITY.md	не проверен в TASK-022	25b951e
-docs/ARCHITECTURE.md	не проверен в TASK-022	25b951e
+docs/AGENT_SECURITY.md	прочитан; уточнены профиль и восстановление	25b951e
+docs/ARCHITECTURE.md	прочитан; добавлена ссылка на карту TASK-022	25b951e
 docs/ARCHIVE-RETENTION-RFC.md	не проверен в TASK-022	25b951e
 docs/AUDIT-ARCHITECTURE.md	не проверен в TASK-022	25b951e
 docs/AUDIT-FINDINGS.md	не проверен в TASK-022	25b951e
-docs/CLIENT-RELIABILITY.md	не проверен в TASK-022	25b951e
-docs/CLIENT_PROTECTION_PENDING.md	не проверен в TASK-022	25b951e
-docs/CLIENT_TRAY.md	не проверен в TASK-022	25b951e
+docs/CLIENT-RELIABILITY.md	прочитан; исправлены устаревшие сведения об очереди и профиле	25b951e
+docs/CLIENT_PROTECTION_PENDING.md	прочитан; помечен как исторический документ	25b951e
+docs/CLIENT_TRAY.md	прочитан; помечен как исторический документ	25b951e
 docs/DATABASE-SIZE.md	не проверен в TASK-022	25b951e
 docs/DECISIONS.md	не проверен в TASK-022	25b951e
 docs/DEVELOPMENT.md	не проверен в TASK-022	25b951e
 docs/FIRST_RUN_CHECKLIST.md	не проверен в TASK-022	25b951e
 docs/INSTALLER-SIZE-REPORT.md	не проверен в TASK-022	25b951e
-docs/METRICS_SPEC.md	не проверен в TASK-022	25b951e
-docs/MODULE_INDEX.md	не проверен в TASK-022	25b951e
+docs/METRICS_SPEC.md	прочитан; уточнены границы календарных суток	25b951e
+docs/MODULE_INDEX.md	прочитан; границы модулей сверены с картой TASK-022	25b951e
 docs/NETWORK_PILOT.md	не проверен в TASK-022	25b951e
 docs/OPTIMIZATION-BASELINE.md	не проверен в TASK-022	25b951e
 docs/OPTIMIZATION-FINAL-RESULT.md	не проверен в TASK-022	25b951e
@@ -164,19 +164,19 @@ tools/Packaging/PackageArchive.cs	прочитан; существующие т�
 tools/Packaging/WorkControl.Packaging.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/PerformanceProbe/Program.cs	проверен; исправлен; см. замеры	25b951e
 tools/PerformanceProbe/WorkControl.PerformanceProbe.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
-tools/two-pc-pilot/AdminSetup/App.xaml	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/AdminSetup/App.xaml.cs	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/AdminSetup/MainWindow.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/AdminSetup/App.xaml	прочитан; реальный интерфейс не испытывался	25b951e
+tools/two-pc-pilot/AdminSetup/App.xaml.cs	прочитан; реальный интерфейс не испытывался	25b951e
+tools/two-pc-pilot/AdminSetup/MainWindow.xaml	прочитан; реальный интерфейс не испытывался	25b951e
 tools/two-pc-pilot/AdminSetup/MainWindow.xaml.cs	прочитан; сборка прошла; реальные учётные записи не менялись	25b951e
-tools/two-pc-pilot/AdminSetup/WorkControl.PilotAdminSetup.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/AdminSetup/WorkControl.PilotAdminSetup.csproj	прочитан; сборка ранее прошла	25b951e
 tools/two-pc-pilot/BUILD_INSTALLER.cmd	прочитан; фактическая сборка не запускалась	25b951e
-tools/two-pc-pilot/BUILD_PACKAGE.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/BUILD_PACKAGE.cmd	прочитан; фактическая сборка не запускалась	25b951e
 tools/two-pc-pilot/BUILD_PACKAGE.ps1	прочитан; синтаксис проверен; практическое выполнение не проверено	25b951e
 tools/two-pc-pilot/Builder/Program.cs	прочитан; сборка прошла; см. BUILD-01	25b951e
 tools/two-pc-pilot/Builder/WorkControl.PilotBuilder.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
-tools/two-pc-pilot/ClientSetup/App.xaml	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/ClientSetup/App.xaml.cs	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/ClientSetup/MainWindow.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ClientSetup/App.xaml	прочитан; реальная установка не запускалась	25b951e
+tools/two-pc-pilot/ClientSetup/App.xaml.cs	прочитан; реальная установка не запускалась	25b951e
+tools/two-pc-pilot/ClientSetup/MainWindow.xaml	прочитан; реальная установка не запускалась	25b951e
 tools/two-pc-pilot/ClientSetup/MainWindow.xaml.cs	частично проверен; восстановление профиля; реальная установка не запускалась	25b951e
 tools/two-pc-pilot/ClientSetup/WorkControl.PilotClientSetup.csproj	прочитан; сборка прошла	25b951e
 tools/two-pc-pilot/DatabaseCheck/Program.cs	прочитан; рабочая БД не открывалась	25b951e
@@ -189,29 +189,29 @@ tools/two-pc-pilot/ManagedSetup/ManagedUninstall.cs	прочитан; сущес
 tools/two-pc-pilot/ManagedSetup/Program.cs	прочитан; сборка прошла; реальная установка не проверена	25b951e
 tools/two-pc-pilot/ManagedSetup/WorkControl.ManagedSetup.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/two-pc-pilot/NEW_CLIENT_PACKAGE.ps1	прочитан; синтаксис проверен; практическое выполнение не проверено	25b951e
-tools/two-pc-pilot/OneClick/App.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/OneClick/App.xaml	прочитан; реальный интерфейс не испытывался	25b951e
 tools/two-pc-pilot/OneClick/App.xaml.cs	прочитан; реальная установка не запускалась	25b951e
-tools/two-pc-pilot/OneClick/MainWindow.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/OneClick/MainWindow.xaml	прочитан; реальный интерфейс не испытывался	25b951e
 tools/two-pc-pilot/OneClick/MainWindow.xaml.cs	прочитан; реальная установка и удаление не проверены	25b951e
-tools/two-pc-pilot/OneClick/WorkControl.OneClick.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/OneClick/WorkControl.OneClick.csproj	прочитан; сборка требует проверенного архива	25b951e
 tools/two-pc-pilot/Packager/Program.cs	прочитан; см. BUILD-02; реальные архивы не создавались	25b951e
 tools/two-pc-pilot/Packager/WorkControl.PilotPackager.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/two-pc-pilot/Precheck/Program.cs	прочитан; сборка прошла; на реальной сети не запускался	25b951e
 tools/two-pc-pilot/Precheck/WorkControl.PilotPrecheck.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
-tools/two-pc-pilot/SERVER_PRECHECK.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/SERVER_PRECHECK.cmd	прочитан; на рабочем сервере не запускался	25b951e
 tools/two-pc-pilot/SERVER_PRECHECK.ps1	прочитан; синтаксис проверен; практическое выполнение не проверено	25b951e
-tools/two-pc-pilot/SERVER_START.cmd	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/ServerLauncher/App.xaml	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/ServerLauncher/App.xaml.cs	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/ServerLauncher/MainWindow.xaml	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/SERVER_START.cmd	прочитан; рабочий сервер не запускался	25b951e
+tools/two-pc-pilot/ServerLauncher/App.xaml	прочитан; рабочий сервер не запускался	25b951e
+tools/two-pc-pilot/ServerLauncher/App.xaml.cs	прочитан; рабочий сервер не запускался	25b951e
+tools/two-pc-pilot/ServerLauncher/MainWindow.xaml	прочитан; рабочий сервер не запускался	25b951e
 tools/two-pc-pilot/ServerLauncher/MainWindow.xaml.cs	прочитан; сборка прошла; реальный сервер не запускался	25b951e
-tools/two-pc-pilot/ServerLauncher/WorkControl.PilotServerLauncher.csproj	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/client/CLIENT_CHECK.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ServerLauncher/WorkControl.PilotServerLauncher.csproj	прочитан; сборка ранее прошла	25b951e
+tools/two-pc-pilot/client/CLIENT_CHECK.cmd	прочитан; на клиентском ПК не запускался	25b951e
 tools/two-pc-pilot/client/CLIENT_CHECK.ps1	прочитан; синтаксис проверен; практическое выполнение не проверено	25b951e
-tools/two-pc-pilot/client/CLIENT_REAL_TEST.cmd	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/client/CLIENT_SETUP.cmd	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/client/CLIENT_START.cmd	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/client/CLIENT_UNINSTALL.cmd	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/client/CLIENT_REAL_TEST.cmd	прочитан; на клиентском ПК не запускался	25b951e
+tools/two-pc-pilot/client/CLIENT_SETUP.cmd	прочитан; на клиентском ПК не запускался	25b951e
+tools/two-pc-pilot/client/CLIENT_START.cmd	прочитан; на клиентском ПК не запускался	25b951e
+tools/two-pc-pilot/client/CLIENT_UNINSTALL.cmd	прочитан; на клиентском ПК не запускался	25b951e
 src/agent/WorkControl.Agent/PeriodicActivityCapture.cs	новый файл TASK-022; проверен тестами/сравнением	TASK-022
 src/web/src/components/PendingDevices.tsx	новый файл TASK-022; проверен тестами/сравнением	TASK-022
 src/web/src/components/PendingDevices.test.tsx	новый файл TASK-022; проверен тестами/сравнением	TASK-022

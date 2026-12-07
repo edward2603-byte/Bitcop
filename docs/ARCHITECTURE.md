@@ -27,3 +27,5 @@ Legacy endpoints самостоятельной регистрации и ано
 - PILOT: HTTPS DNS endpoint, same-origin static web, постоянный key ring, отдельный сертификат; валидатор fail-closed.
 
 Потеря связи, статус устройства и active/idle — независимые состояния. Формулы приведены в `METRICS_SPEC.md`.
+
+Карта компонентов, обновлённые пути данных и ограничения совместимости TASK-022 приведены в `TASK-022-ARCHITECTURE.md`; порядок передачи и незавершённые проверки — в `TASK-022-HANDOFF.md` и `TASK-022-RESULT.md`.
