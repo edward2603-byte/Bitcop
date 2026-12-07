@@ -57,7 +57,7 @@ scripts/prepare-pilot.ps1	не проверен в TASK-022	25b951e
 scripts/start-pilot.ps1	не проверен в TASK-022	25b951e
 src/agent/WorkControl.Agent/ActivityCaptureCoordinator.cs	проверен; ограничения см. реестр	25b951e
 src/agent/WorkControl.Agent/ActivityOptions.cs	не проверен в TASK-022	25b951e
-src/agent/WorkControl.Agent/AdminAuthentication.cs	не проверен в TASK-022	25b951e
+src/agent/WorkControl.Agent/AdminAuthentication.cs	проверен; тесты роли и неполного ответа сервера	TASK-022
 src/agent/WorkControl.Agent/AdminLoginWindow.cs	не проверен в TASK-022	25b951e
 src/agent/WorkControl.Agent/AgentCredentialStore.cs	проверен; ограничения см. реестр	25b951e
 src/agent/WorkControl.Agent/AgentEventDispatcher.cs	проверен; ограничения см. реестр	25b951e
