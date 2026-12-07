@@ -41,7 +41,7 @@
 
 | Команда | Результат |
 |---|---|
-| `dotnet test tests/WorkControl.Api.Tests/WorkControl.Api.Tests.csproj -c Release --no-restore --verbosity quiet` | exit 0; 179/179; 57 с |
+| `dotnet test tests/WorkControl.Api.Tests/WorkControl.Api.Tests.csproj -c Release --no-restore --verbosity quiet` | exit 0; 180/180; 55 с |
 | `dotnet test ... --filter FullyQualifiedName~IdleTickGuardTests` | exit 0; 7/7, включая SecurityException и CryptographicException |
 | `npm test` из `src/web` | exit 0; 27/27, 8 файлов; 17,42 с |
 | `npm run build` из `src/web` | exit 0; TypeScript/Vite; JS 230,73 КБ (gzip 71,45 КБ), CSS 8,31 КБ |
@@ -60,7 +60,7 @@ OneClick требует проверенного PackageZip; в этой кон�
 |---|---:|---:|---|
 | Расчёт плотных суток, Release медиана | 9,856 мс | 5,991 мс | 100 прогретых запусков, одинаковые 2 880 событий |
 | Выделения за тот же расчёт | 6 086 422 Б | 4 588 488 Б | Не RAM процесса; см. BENCHMARKS |
-| .NET тесты | 112 | 179 | Фактический полный запуск; рост числа не равен завершению аудита |
+| .NET тесты | 112 | 180 | Фактический полный запуск; рост числа не равен завершению аудита |
 | Веб-тесты | 19 | 27 | Полный запуск после исправления сообщения о редактировании |
 | API p95 | Не измерено заново | 62–164 мс последовательно, 189–198 мс при 5 одновременных запросах | 100 устройств, по 30 событий, 20 запросов к in-process серверу; сеть и длительная нагрузка не измерены |
 | CPU/RAM/IO сервера и агента | Не измерено заново | Частично | Тестовые процессы сервера и очереди агента; действующие сервер и клиент не измерены |
