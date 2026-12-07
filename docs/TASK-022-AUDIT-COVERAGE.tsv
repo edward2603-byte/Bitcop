@@ -84,13 +84,13 @@ src/server/WorkControl.Api/Infrastructure/DemoData.cs	прочитан; синт
 src/server/WorkControl.Api/Infrastructure/PilotShutdownService.cs	прочитан; только stdin-команда, отмена учитывается; реальный запуск отдельно	TASK-022
 src/server/WorkControl.Api/Infrastructure/SyntheticPilotDatabase.cs	прочитан; проверяет провайдер и точный изолированный путь	TASK-022
 src/server/WorkControl.Api/Infrastructure/WorkControlDbContext.cs	проверен; см. реестр замечаний	25b951e
-src/server/WorkControl.Api/Migrations/202610300001_InitialCreate.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Migrations/202610300001_InitialCreate.cs	прочитан; синтетическая SQLite; PostgreSQL не испытан	25b951e
 src/server/WorkControl.Api/Migrations/20261124125921_SecurePilot.Designer.cs	генерируемый; проверка согласованности ожидается	25b951e
 src/server/WorkControl.Api/Migrations/20261124125921_SecurePilot.cs	не проверен в TASK-022	25b951e
-src/server/WorkControl.Api/Migrations/20261124125922_RestoreLegacyAgentEvents.cs	не проверен в TASK-022	25b951e
-src/server/WorkControl.Api/Migrations/202612020001_EmployeeDetails.cs	не проверен в TASK-022	25b951e
-src/server/WorkControl.Api/Migrations/202612020002_EnrollmentEmployee.cs	не проверен в TASK-022	25b951e
-src/server/WorkControl.Api/Migrations/202612050001_EventQueryIndexes.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Migrations/20261124125922_RestoreLegacyAgentEvents.cs	прочитан; SQLite-миграция проверена тестами; PostgreSQL отдельно	25b951e
+src/server/WorkControl.Api/Migrations/202612020001_EmployeeDetails.cs	прочитан; синтетическая SQLite; PostgreSQL не испытан	25b951e
+src/server/WorkControl.Api/Migrations/202612020002_EnrollmentEmployee.cs	прочитан; синтетическая SQLite; PostgreSQL не испытан	25b951e
+src/server/WorkControl.Api/Migrations/202612050001_EventQueryIndexes.cs	прочитан; SQLite и временные границы проверены; PostgreSQL не испытан	25b951e
 src/server/WorkControl.Api/Migrations/WorkControlDbContextModelSnapshot.cs	генерируемый; проверка согласованности ожидается	25b951e
 src/server/WorkControl.Api/Modules/Telemetry/ActivityDay.cs	проверен; ограничения см. реестр	25b951e
 src/server/WorkControl.Api/Modules/Telemetry/ActivityMetrics.cs	проверен; исправлен; ограничения см. реестр	25b951e
@@ -234,6 +234,7 @@ src/agent/WorkControl.Agent/ProfileRegistration.cs	новый файл TASK-022;
 tests/WorkControl.Api.Tests/ProfileRegistrationTests.cs	новый файл TASK-022; проверки тестового профиля	TASK-022
 tests/WorkControl.Api.Tests/Task022DatabaseGrowthTests.cs	новый файл TASK-022; синтетический эксперимент	TASK-022
 tests/WorkControl.Api.Tests/Task022QueueResourceBenchmarks.cs	новый файл TASK-022; синтетический эксперимент	TASK-022
+tests/WorkControl.Api.Tests/Task022CacheComparisonTests.cs	новый файл TASK-022; ограниченный синтетический эксперимент	TASK-022
 src/agent/WorkControl.Agent/IdleTickGuard.cs	новый файл TASK-022; проверен тестами	TASK-022
 tests/WorkControl.Api.Tests/IdleTickGuardTests.cs	новый файл TASK-022; проверен	TASK-022
 tests/WorkControl.Api.Tests/BootstrapIntegrityTests.cs	новый файл TASK-022; проверен	TASK-022

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -85,6 +86,64 @@ public sealed class ApiFlowTests : IAsyncLifetime
         }
         using var response = await _client!.GetAsync("/api/auth/me");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Synthetic_dashboard_100_devices_full_day_reports_http_latency()
+    {
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.Local).DateTime.AddDays(-2));
+        var start = WorkControl.Api.Modules.Telemetry.ActivityDay.Create(date, DateTimeOffset.UtcNow, TimeZoneInfo.Local)!.Start;
+        using (var scope = _factory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+            var groupId = await db.WorkGroups.Select(x => x.Id).FirstAsync();
+            var ids = new List<Guid>();
+            for (var n = 0; n < 100; n++)
+            {
+                var employee = new Employee { Id = Guid.NewGuid(), WorkGroupId = groupId, DisplayName = $"SYNTHETIC-FULL-{n:000}" };
+                var device = new Device { Id = Guid.NewGuid(), EmployeeId = employee.Id, AgentId = $"synthetic-full-{n}", ComputerName = $"SYNTHETIC-FULL-{n:000}", Status = DeviceStatuses.Active };
+                ids.Add(device.Id); db.Employees.Add(employee); db.Devices.Add(device);
+            }
+            await db.SaveChangesAsync(); db.ChangeTracker.Clear(); await db.Database.OpenConnectionAsync();
+            var connection = (SqliteConnection)db.Database.GetDbConnection();
+            using (var transaction = connection.BeginTransaction())
+            using (var command = connection.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = "INSERT INTO AgentEvents(Id,DeviceId,EventId,EventType,OccurredAtUtc,ReceivedAtUtc,OccurredAtTicks,ReceivedAtTicks,IdlePeriodAnswered,PayloadJson) VALUES($id,$device,$event,'activity.status',$time,$time,$ticks,$ticks,0,$payload)";
+                foreach (var name in new[] { "$id", "$device", "$event", "$time", "$ticks", "$payload" }) command.Parameters.Add(new SqliteParameter(name, ""));
+                command.Parameters["$payload"].Value = "{\"state\":\"active\",\"sessionId\":\"00000000-0000-0000-0000-000000000022\",\"testMode\":\"synthetic\",\"idleSeconds\":0}";
+                foreach (var device in ids)
+                {
+                    command.Parameters["$device"].Value = device;
+                    for (var i = 0; i < 2880; i++)
+                    {
+                        var time = start.AddSeconds(i * 30);
+                        command.Parameters["$id"].Value = Guid.NewGuid(); command.Parameters["$event"].Value = Guid.NewGuid();
+                        command.Parameters["$time"].Value = time; command.Parameters["$ticks"].Value = time.UtcTicks;
+                        command.ExecuteNonQuery();
+                    }
+                }
+                transaction.Commit();
+            }
+            await db.Database.CloseConnectionAsync();
+        }
+        await LoginAsync("admin@test.local", Password);
+        var elapsed = new List<double>(); var sizes = new List<int>();
+        for (var i = 0; i < 13; i++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            using var response = await _client!.GetAsync($"/api/dashboard?includeDetails=false&date={date:yyyy-MM-dd}");
+            var content = await response.Content.ReadAsByteArrayAsync(); watch.Stop(); response.EnsureSuccessStatusCode();
+            if (i == 0)
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(content);
+                Assert.Equal(100, json.RootElement.EnumerateArray().Count(row => row.GetProperty("hasDevice").GetBoolean()));
+            }
+            if (i >= 3) { elapsed.Add(watch.Elapsed.TotalMilliseconds); sizes.Add(content.Length); }
+        }
+        elapsed.Sort(); Assert.All(sizes, size => Assert.True(size > 0));
+        _output.WriteLine($"100 synthetic devices, 2880 events/device; 3 warmups and 10 sequential in-process HTTP responses: median={elapsed[4]:F1}ms empirical p95={elapsed[9]:F1}ms, response={sizes[0]} bytes. Small sample; no real network/TLS or production data.");
     }
 
     [Fact]
