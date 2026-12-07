@@ -133,27 +133,27 @@ src/web/tsconfig.app.json	прочитан; статическая провер�
 src/web/tsconfig.json	прочитан; статическая проверка конфигурации	25b951e
 src/web/tsconfig.node.json	прочитан; статическая проверка конфигурации	25b951e
 src/web/vite.config.ts	прочитан; статическая проверка конфигурации	25b951e
-tests/WorkControl.Api.Tests/ActivityMetricsTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/ActivityMetricsTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
 tests/WorkControl.Api.Tests/ActivityQueryTests.cs	частично проверен; затронутые сценарии покрыты тестами	25b951e
-tests/WorkControl.Api.Tests/AdminAuthenticationTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/AgentBehaviorTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/AgentContractsTests.cs	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/AdminAuthenticationTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/AgentBehaviorTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/AgentContractsTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
 tests/WorkControl.Api.Tests/ApiFlowTests.cs	частично проверен; затронутые сценарии покрыты тестами	25b951e
-tests/WorkControl.Api.Tests/AssemblyInfo.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/BaselineMetrics.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/BaselineTimeline.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/EmployeeMigrationTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/HostsContentTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/LegacyMigrationTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/ManagedUninstallTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/PackageArchiveTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/PilotAddressPolicyTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/PilotShutdownTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/PilotTlsTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/ScheduledWorkTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/StartupSecurityTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/SyntheticPilotTests.cs	не проверен в TASK-022	25b951e
-tests/WorkControl.Api.Tests/WorkControl.Api.Tests.csproj	не проверен в TASK-022	25b951e
+tests/WorkControl.Api.Tests/AssemblyInfo.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/BaselineMetrics.cs	прочитан; тесты и сравнения выполнены; реальные данные не использовались	25b951e
+tests/WorkControl.Api.Tests/BaselineTimeline.cs	прочитан; тесты и сравнения выполнены; реальные данные не использовались	25b951e
+tests/WorkControl.Api.Tests/EmployeeMigrationTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/HostsContentTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/LegacyMigrationTests.cs	прочитан; тесты и сравнения выполнены; реальные данные не использовались	25b951e
+tests/WorkControl.Api.Tests/ManagedUninstallTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/PackageArchiveTests.cs	прочитан; тесты и сравнения выполнены; реальные данные не использовались	25b951e
+tests/WorkControl.Api.Tests/PilotAddressPolicyTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/PilotShutdownTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/PilotTlsTests.cs	прочитан; тесты и сравнения выполнены; реальные данные не использовались	25b951e
+tests/WorkControl.Api.Tests/ScheduledWorkTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/StartupSecurityTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/SyntheticPilotTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
+tests/WorkControl.Api.Tests/WorkControl.Api.Tests.csproj	прочитан; полный локальный прогон тестов прошёл	25b951e
 tools/ArchivePrototype/Program.cs	прочитан; выполнение в этом проходе не запускалось	25b951e
 tools/ArchivePrototype/WorkControl.ArchivePrototype.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/PackageProfiles/Program.cs	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
@@ -192,7 +192,7 @@ tools/two-pc-pilot/NEW_CLIENT_PACKAGE.ps1	прочитан; синтаксис �
 tools/two-pc-pilot/OneClick/App.xaml	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/OneClick/App.xaml.cs	прочитан; реальная установка не запускалась	25b951e
 tools/two-pc-pilot/OneClick/MainWindow.xaml	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/OneClick/MainWindow.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/OneClick/MainWindow.xaml.cs	прочитан; реальная установка и удаление не проверены	25b951e
 tools/two-pc-pilot/OneClick/WorkControl.OneClick.csproj	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/Packager/Program.cs	прочитан; см. BUILD-02; реальные архивы не создавались	25b951e
 tools/two-pc-pilot/Packager/WorkControl.PilotPackager.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e

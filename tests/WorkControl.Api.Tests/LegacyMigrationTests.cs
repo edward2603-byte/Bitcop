@@ -15,6 +15,7 @@ public sealed class LegacyMigrationTests
     public async Task Legacy_sqlite_is_baselined_and_upgraded_without_losing_events()
     {
         var path = Path.Combine(Path.GetTempPath(), $"workcontrol-legacy-{Guid.NewGuid():N}.db");
+        var keysPath = Path.Combine(Path.GetTempPath(), $"workcontrol-keys-{Guid.NewGuid():N}");
         var organizationId = Guid.NewGuid(); var groupId = Guid.NewGuid(); var employeeId = Guid.NewGuid(); var deviceId = Guid.NewGuid(); var eventId = Guid.NewGuid();
         try
         {
@@ -45,7 +46,7 @@ public sealed class LegacyMigrationTests
                 .UseSetting("ConnectionStrings:WorkControl", $"Data Source={path}")
                 .UseSetting("Database:Provider", "Sqlite").UseSetting("Database:AutoMigrate", "true")
                 .UseSetting("WorkControl:Mode", "Local")
-                .UseSetting("Security:DataProtectionKeyPath", Path.Combine(Path.GetTempPath(), $"workcontrol-keys-{Guid.NewGuid():N}")));
+                .UseSetting("Security:DataProtectionKeyPath", keysPath));
             using var client = factory.CreateClient();
             using var scope = factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
@@ -53,6 +54,6 @@ public sealed class LegacyMigrationTests
             Assert.Equal(DeviceStatuses.Active, (await db.Devices.SingleAsync(x => x.Id == deviceId)).Status);
             Assert.True((await db.Database.GetAppliedMigrationsAsync()).Count() >= 3);
         }
-        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); if (Directory.Exists(keysPath)) Directory.Delete(keysPath, recursive: true); }
     }
 }
