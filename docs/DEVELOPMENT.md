@@ -15,10 +15,10 @@ dotnet test tests\WorkControl.Api.Tests\WorkControl.Api.Tests.csproj -m:1
 npm --prefix src\web ci --no-audit --no-fund
 npm --prefix src\web test
 npm --prefix src\web run build
-dotnet publish src\agent\WorkControl.Agent\WorkControl.Agent.csproj -c Release --self-contained false -p:UseAppHost=false -o release\agent
 ```
 
 `-m:1` необязателен в CI; он полезен на текущей Windows-машине, где параллельный дочерний узел MSBuild однажды завершился аварийно без ошибки исходного кода.
+Публикацию выполнять только в заранее проверенный отдельный каталог сборки; не перезаписывать действующую установку. Согласованные результаты и ограничения TASK-022 — в `TASK-022-HANDOFF.md`.
 
 ## База данных
 
@@ -27,7 +27,7 @@ Runtime использует `Database.Migrate`, а не `EnsureDeleted`/`Ensure
 Перед изменением схемы:
 
 1. остановить API;
-2. скопировать SQLite-файл в `backups` (каталог игнорируется Git);
+2. подготовить согласованную резервную копию с учётом SQLite WAL по инструкции `DATABASE-SIZE.md`, выбрав защищённое место хранения;
 3. зафиксировать SHA-256;
 4. проверить чистую базу и обновление копии существующей базы;
 5. не помечать PostgreSQL успешным без реального экземпляра.
@@ -55,4 +55,4 @@ Runtime использует `Database.Migrate`, а не `EnsureDeleted`/`Ensure
 
 ## Ограничения
 
-UI управления пользователями/группами и автоматическая плановая ротация агента не реализованы. Нагрузочное испытание и реальный PostgreSQL/PILOT требуют отдельной инфраструктуры.
+UI управления пользователями/группами и автоматическая плановая ротация агента не реализованы. Синтетические нагрузочные тесты выполнены частично; реальная нагрузка и PostgreSQL/PILOT требуют отдельной инфраструктуры. Условия и результаты — `TASK-022-BENCHMARKS.md`.
