@@ -72,6 +72,17 @@ public sealed class Task022IndexSpaceTests(ITestOutputHelper output)
             }
             using (var compact = connection.CreateCommand()) { compact.CommandText = "VACUUM;"; compact.ExecuteNonQuery(); }
             var before = Size(); var planBefore = Plan(true); var untypedBefore = Plan(false);
+            output.WriteLine($"SQLite pages={Scalar("PRAGMA page_count")}; pageSize={Scalar("PRAGMA page_size")}; freePages={Scalar("PRAGMA freelist_count")}. Snapshot after VACUUM, synthetic test database only.");
+            try
+            {
+                using var stats = connection.CreateCommand();
+                stats.CommandText = "SELECT name, SUM(pgsize) FROM dbstat GROUP BY name ORDER BY SUM(pgsize) DESC LIMIT 10";
+                using var reader = stats.ExecuteReader();
+                var tables = new List<string>();
+                while (reader.Read()) tables.Add($"{reader.GetString(0)}={reader.GetInt64(1)}");
+                output.WriteLine("dbstat largest objects, bytes: " + string.Join("; ", tables));
+            }
+            catch (SqliteException error) { output.WriteLine($"dbstat unavailable: SQLite error {error.SqliteErrorCode}; object sizes not measured."); }
             var typedReadBefore = Read(true); var untypedReadBefore = Read(false);
             var countBefore = Scalar("SELECT COUNT(*) FROM AgentEvents");
             using (var drop = connection.CreateCommand()) { drop.CommandText = "DROP INDEX IX_AgentEvents_DeviceId_OccurredAtTicks; VACUUM;"; drop.ExecuteNonQuery(); }
@@ -81,6 +92,19 @@ public sealed class Task022IndexSpaceTests(ITestOutputHelper output)
             Assert.True(after < before); Assert.Contains("INDEX", planBefore); Assert.Contains("INDEX", planAfter);
             output.WriteLine($"Rows={countBefore}; before={before} bytes; after={after} bytes; difference={before - after} bytes. Typed before: {planBefore}. Typed after: {planAfter}. Untyped before: {untypedBefore}. Untyped after: {untypedAfter}");
             output.WriteLine($"40 warmed COUNT queries, 2880 matching rows. Typed before median/p95={typedReadBefore.Median:F4}/{typedReadBefore.P95:F4}ms; after={typedReadAfter.Median:F4}/{typedReadAfter.P95:F4}ms. Untyped before={untypedReadBefore.Median:F4}/{untypedReadBefore.P95:F4}ms; after={untypedReadAfter.Median:F4}/{untypedReadAfter.P95:F4}ms. Local synthetic SQLite, not HTTP or write throughput.");
+            // dbstat may be unavailable in the bundled SQLite. Estimate two more
+            // indices on this disposable database only, compacting between drops.
+            var previousSize = after;
+            foreach (var index in new[] { "IX_AgentEvents_DeviceId_EventType_OccurredAtTicks", "IX_AgentEvents_IdlePeriodLatest" })
+            {
+                using var drop = connection.CreateCommand();
+                drop.CommandText = $"DROP INDEX \"{index}\"; VACUUM;";
+                drop.ExecuteNonQuery();
+                var currentSize = Size();
+                Assert.Equal(countBefore, Scalar("SELECT COUNT(*) FROM AgentEvents"));
+                output.WriteLine($"Sequential synthetic drop {index}: {previousSize - currentSize} bytes after VACUUM; remaining db={currentSize} bytes. Not an isolated or production migration measurement.");
+                previousSize = currentSize;
+            }
             await db.Database.CloseConnectionAsync();
         }
         finally { foreach (var suffix in new[] { "", "-wal", "-shm" }) File.Delete(path + suffix); }
