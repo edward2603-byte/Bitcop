@@ -113,4 +113,35 @@ describe('защищённая панель WorkControl', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Добавить сотрудника' }));
     expect(open).toHaveBeenCalledWith('/employees/new', 'workcontrol-employee', 'popup,width=850,height=850');
   });
+
+  it('показывает ошибку отзыва устройства при отказе сервера', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path === '/api/auth/me') return response(200, { id: '1', email: 'admin@test.local', roles: ['ADMIN'] });
+      if (path === '/api/auth/csrf') return response(200, { token: 'synthetic' });
+      if (path === '/api/admin/devices/pending') return response(200, [{ deviceId: 'device-1', employeeId: null, computerName: 'TEST-PC' }]);
+      if (path === '/api/admin/devices/device-1/revoke') return response(500);
+      if (path === '/api/admin/employees' || path.startsWith('/api/dashboard?')) return response(200, []);
+      return response(404);
+    }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Отозвать' }));
+    expect(await screen.findByText(/Не удалось отозвать устройство/)).toBeInTheDocument();
+    expect(screen.queryByText('Устройство отозвано.')).not.toBeInTheDocument();
+  });
+
+  it('показывает ошибку выхода и сохраняет текущий экран при отказе сервера', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path === '/api/auth/me') return response(200, { id: '1', email: 'user@test.local', roles: ['MAIN_USER'] });
+      if (path === '/api/auth/csrf') return response(200, { token: 'synthetic' });
+      if (path === '/api/auth/logout') return response(500);
+      if (path.startsWith('/api/dashboard?')) return response(200, []);
+      return response(404);
+    }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Выйти' }));
+    expect(await screen.findByText(/Не удалось выйти/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Вход в панель' })).not.toBeInTheDocument();
+  });
 });

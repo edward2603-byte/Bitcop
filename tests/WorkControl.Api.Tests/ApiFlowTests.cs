@@ -388,6 +388,30 @@ public sealed class ApiFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Concurrent_employee_deletion_and_event_leaves_no_employee_data_or_access()
+    {
+        await LoginAsync("admin@test.local", Password);
+        var enrollment = await (await PostCsrfAsync($"/api/admin/employees/{_employeeId}/enrollment")).Content.ReadFromJsonAsync<CreateEnrollmentResponse>();
+        Assert.NotNull(enrollment);
+        var enrolled = await (await _client!.PostAsJsonAsync("/api/agent/v1/enroll", new EnrollAgentRequest(enrollment.Code, "SYNTHETIC-RACE-PC"))).Content.ReadFromJsonAsync<EnrollAgentResponse>();
+        Assert.NotNull(enrolled);
+        Assert.Equal(HttpStatusCode.NoContent, (await PostCsrfAsync($"/api/admin/devices/{enrolled.DeviceId}/approve", new ApproveDeviceRequest(_employeeId))).StatusCode);
+        var item = new AgentEventRequest(Guid.NewGuid(), "activity.status", DateTimeOffset.UtcNow, "{\"state\":\"active\"}");
+        var deletion = PostCsrfAsync($"/api/admin/employees/{_employeeId}/delete", new DeleteEmployeeRequest("DELETE"));
+        var eventRequest = SendAgentEventAsync(enrolled, item);
+        await Task.WhenAll(deletion, eventRequest);
+        Assert.Equal(HttpStatusCode.NoContent, (await deletion).StatusCode);
+        Assert.Contains((await eventRequest).StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAgentEventAsync(enrolled, item)).StatusCode);
+        using var scope = _factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+        Assert.False(await db.Employees.AnyAsync(x => x.Id == _employeeId));
+        Assert.False(await db.Devices.AnyAsync(x => x.Id == enrolled.DeviceId));
+        Assert.False(await db.AgentEvents.AnyAsync(x => x.DeviceId == enrolled.DeviceId));
+        Assert.False(await db.AgentCredentials.AnyAsync(x => x.DeviceId == enrolled.DeviceId));
+    }
+
+    [Fact]
     public async Task Idle_explanations_are_filtered_by_employee_before_the_limit()
     {
         Assert.NotNull(_client);
