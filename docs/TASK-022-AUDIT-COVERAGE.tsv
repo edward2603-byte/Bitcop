@@ -36,20 +36,20 @@ docs/TASK-003B-RESULT.md	прочитан; исторический резуль
 docs/TASK-003C-RESULT.md	прочитан; исторический результат	25b951e
 docs/TASK-003D-RESULT.md	прочитан; исторический результат	25b951e
 docs/TASK-003E-RESULT.md	прочитан; исторический результат	25b951e
-docs/TASK-004-NET-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-004-NET-RESULT.md	прочитан; исторические сетевые значения помечены	25b951e
 docs/TASK-004-NET-USER-GUIDE.md	прочитан; исторические адреса и сертификат помечены	25b951e
-docs/TASK-005-ACTIVITY-TEST.md	не проверен в TASK-022	25b951e
-docs/TASK-006-RESULT.md	не проверен в TASK-022	25b951e
-docs/TASK-007-TIMELINE.md	не проверен в TASK-022	25b951e
-docs/TASK-008-WORK-SCHEDULE.md	не проверен в TASK-022	25b951e
-docs/TASK-009-RESULT.md	не проверен в TASK-022	25b951e
-docs/TASK-010-RESULT.md	не проверен в TASK-022	25b951e
-docs/TASK-011-EMPLOYEE-CREATION.md	не проверен в TASK-022	25b951e
-docs/TASK-012-SBV.md	не проверен в TASK-022	25b951e
+docs/TASK-005-ACTIVITY-TEST.md	прочитан; исторические действия не выполнялись	25b951e
+docs/TASK-006-RESULT.md	прочитан; исторические результаты и пути не подтверждают текущие	25b951e
+docs/TASK-007-TIMELINE.md	прочитан; помечен как исторический этап	25b951e
+docs/TASK-008-WORK-SCHEDULE.md	прочитан; исторические правила помечены в документе	25b951e
+docs/TASK-009-RESULT.md	прочитан; результат и кандидаты помечены историческими	25b951e
+docs/TASK-010-RESULT.md	прочитан; результат и кандидаты помечены историческими	25b951e
+docs/TASK-011-EMPLOYEE-CREATION.md	прочитан; исторические операции и проверки относятся к TASK-011	25b951e
+docs/TASK-012-SBV.md	прочитан; исторические изменения не равны реальной приёмке	25b951e
 docs/TASK-013-CLIENT-ADDRESS.md	прочитан; исторический результат	25b951e
-docs/TASK-014-OPTIMIZATION.md	не проверен в TASK-022	25b951e
-docs/WorkControl_TASK-003_FULL.md	не проверен в TASK-022	25b951e
-docs/СБВ.md	не проверен в TASK-022	25b951e
+docs/TASK-014-OPTIMIZATION.md	прочитан; исторические рамки не заменяют результаты TASK-022	25b951e
+docs/WorkControl_TASK-003_FULL.md	просмотрена структура исторического задания; полный текст отдельно не проверен	25b951e
+docs/СБВ.md	прочитан; новые задачи Enter и масштаба остаются вне TASK-022	25b951e
 global.json	прочитан; статическая проверка конфигурации	25b951e
 manager.bat	прочитан; локальный запуск не выполнялся	25b951e
 scripts/bootstrap-admin.ps1	прочитан; синтаксис проверен; создание администратора не запускалось	25b951e
