@@ -127,6 +127,13 @@ public sealed class LocalEventStore(string databasePath)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
+        // Remove only the locally cached answer whose exact queued version was
+        // acknowledged. Other pending events and newer answers remain intact.
+        using var deliveredAnswer = connection.CreateCommand();
+        deliveredAnswer.Transaction = transaction;
+        deliveredAnswer.CommandText = "DELETE FROM IdlePeriods WHERE Status='answered' AND PayloadJson = (SELECT PayloadJson FROM PendingEvents WHERE EventId=$id AND EventType='idle.period');";
+        deliveredAnswer.Parameters.AddWithValue("$id", eventId.ToString());
+        deliveredAnswer.ExecuteNonQuery();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "DELETE FROM PendingEvents WHERE EventId = $id;";

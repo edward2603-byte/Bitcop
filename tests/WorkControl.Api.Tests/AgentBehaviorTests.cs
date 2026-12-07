@@ -217,6 +217,50 @@ public sealed class AgentBehaviorTests
     }
 
     [Fact]
+    public void Confirming_older_answer_does_not_remove_newer_unsent_answer()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"workcontrol-answer-newer-{Guid.NewGuid():N}.db");
+        try
+        {
+            var store = new LocalEventStore(path); store.Initialize();
+            var now = DateTimeOffset.UtcNow;
+            var answer = new IdlePeriod(Guid.NewGuid(), Guid.NewGuid(), "test", "real", now.AddMinutes(-6), now, true, now, now, "answered", "Первый ответ");
+            store.SaveIdlePeriod(answer, now);
+            var first = Assert.Single(store.GetPending());
+            store.SaveIdlePeriod(answer with { Text = "Другой ответ" }, now.AddSeconds(1));
+            store.Remove(first.EventId);
+            Assert.Single(store.GetPending());
+            using var check = new SqliteConnection($"Data Source={path}"); check.Open(); using var sql = check.CreateCommand();
+            sql.CommandText = "SELECT COUNT(*) FROM IdlePeriods WHERE Status='answered';";
+            Assert.Equal(1L, sql.ExecuteScalar());
+        }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public void Confirmed_answer_is_removed_even_when_other_events_are_still_pending()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"workcontrol-answer-backlog-{Guid.NewGuid():N}.db");
+        try
+        {
+            var store = new LocalEventStore(path); store.Initialize();
+            var now = DateTimeOffset.UtcNow;
+            var answered = new IdlePeriod(Guid.NewGuid(), Guid.NewGuid(), "test", "real", now.AddMinutes(-6), now, true, now, now, "answered", "Тестовое пояснение");
+            var pending = new IdlePeriod(Guid.NewGuid(), Guid.NewGuid(), "test", "real", now.AddMinutes(-7), null, true, null, null, "pending", null);
+            store.SaveIdlePeriod(answered, now);
+            store.SaveIdlePeriod(pending, now.AddSeconds(1));
+            var sent = store.GetPending().Single(e => e.PayloadJson.Contains(answered.IdlePeriodId.ToString(), StringComparison.OrdinalIgnoreCase));
+            store.Remove(sent.EventId);
+            Assert.Single(store.GetPending());
+            Assert.Equal(pending.IdlePeriodId, store.GetPendingIdlePeriod()!.IdlePeriodId);
+            using var check = new SqliteConnection($"Data Source={path}"); check.Open(); using var sql = check.CreateCommand();
+            sql.CommandText = "SELECT COUNT(*) FROM IdlePeriods WHERE Status='answered';";
+            Assert.Equal(0L, sql.ExecuteScalar());
+        }
+        finally { SqliteConnection.ClearAllPools(); if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
     public async Task AnswerIsRetainedOfflineAndRemovedAfterConfirmedDelivery()
     {
         var path = Path.Combine(Path.GetTempPath(), $"workcontrol-answer-{Guid.NewGuid():N}.db");
