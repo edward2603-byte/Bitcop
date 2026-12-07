@@ -8,6 +8,7 @@ public sealed record AgentSettings(string ApiUrl, string AgentId, Guid? DeviceId
 
     public static AgentSettings Load()
     {
+        ProfileRegistration.Recover(AgentProfile.DataDirectory);
         var configuredUrl = Environment.GetEnvironmentVariable("WORKCONTROL_API_URL");
         if (File.Exists(SettingsPath))
         {

@@ -141,6 +141,7 @@ public partial class MainWindow : Window
             foreach (var runningAgent in runningAgents) runningAgent.Dispose();
             if (agentAlreadyRunning) throw new InvalidOperationException("Клиент WorkControl уже запущен. Завершите его через значок в трее и повторите установку.");
             var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkControl", "Pilot2PC-Real");
+            await Task.Run(() => WorkControl.Agent.ProfileRegistration.Recover(profile));
             var settingsPath = Path.Combine(profile, "agent-settings.json");
             var secretPath = Path.Combine(profile, "agent-credential.bin");
             var hasSettings = File.Exists(settingsPath); var hasSecret = File.Exists(secretPath);
@@ -189,16 +190,10 @@ public partial class MainWindow : Window
                 var credentials = ProtectedData.Protect(Encoding.UTF8.GetBytes(payload.GetProperty("secret").GetString()!), null, DataProtectionScope.CurrentUser);
                 var config = JsonSerializer.Serialize(new { ApiUrl = $"https://{ServerName}:{Port}", AgentId = payload.GetProperty("agentId").GetString(), DeviceId = payload.GetProperty("deviceId").GetGuid(), KeyId = payload.GetProperty("keyId").GetGuid() });
                 Directory.CreateDirectory(profile);
-                bool createdSecret = false, createdSettings = false;
                 try
                 {
-                    await Task.Run(() =>
-                    {
-                        WorkControl.Agent.AtomicProfileFile.Write(secretPath, credentials, overwrite: false); createdSecret = true;
-                        WorkControl.Agent.AtomicProfileFile.Write(settingsPath, Encoding.UTF8.GetBytes(config), overwrite: false); createdSettings = true;
-                    });
+                    await Task.Run(() => WorkControl.Agent.ProfileRegistration.Commit(profile, Encoding.UTF8.GetBytes(config), credentials, allowOverwrite: false));
                 }
-                catch { if (createdSettings) File.Delete(settingsPath); if (createdSecret) File.Delete(secretPath); throw; }
                 finally { CryptographicOperations.ZeroMemory(credentials); }
             }
             EnrollmentCode.Clear();

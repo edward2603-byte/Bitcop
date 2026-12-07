@@ -21,7 +21,7 @@ public partial class MainWindow : Window
         try
         {
             var versions = Directory.Exists(Versions) ? Directory.GetDirectories(Versions).Count(IsVersionDirectory) : 0;
-            var profile = File.Exists(Path.Combine(Profile, "agent-settings.json")) || File.Exists(Path.Combine(Profile, "agent-credential.bin"));
+            var profile = File.Exists(Path.Combine(Profile, "agent-settings.json")) || File.Exists(Path.Combine(Profile, "agent-credential.bin")) || File.Exists(Path.Combine(Profile, "agent-registration.pending"));
             using var machine = Registry.LocalMachine.OpenSubKey(@"Software\WorkControl\ManagedClient");
             var managed = machine is not null || File.Exists(ManagedExe);
             StatusText.Text = $"Пользовательская установка: {(versions > 0 ? $"найдена ({versions})" : "не найдена")}.\nРегистрация клиента: {(profile ? "найдена" : "не найдена")}.\nСистемная установка: {(managed ? "найдена или требует проверки" : "не найдена")}.\nПроверены известные расположения WorkControl.";
@@ -112,7 +112,7 @@ public partial class MainWindow : Window
     {
         if (!Directory.Exists(profile)) return;
         RejectLink(profile);
-        string[] allowed = ["agent-settings.json", "agent-credential.bin", "agent-buffer.db", "agent-buffer.db-wal", "agent-buffer.db-shm", "agent-buffer.db-journal"];
+        string[] allowed = ["agent-settings.json", "agent-credential.bin", "agent-registration.pending", "agent-buffer.db", "agent-buffer.db-wal", "agent-buffer.db-shm", "agent-buffer.db-journal"];
         foreach (var item in Directory.EnumerateFileSystemEntries(profile))
         {
             RejectLink(item);

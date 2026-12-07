@@ -188,8 +188,10 @@ public partial class MainWindow : Window
             AgentSettings.EnsureApiUrl(apiUrl);
             if (string.IsNullOrWhiteSpace(code)) throw new InvalidOperationException("Введите одноразовый код подключения.");
             var enrolled = await _dispatcher.EnrollAsync(apiUrl, code);
-            new AgentSettings(apiUrl, enrolled.AgentId, enrolled.DeviceId, enrolled.KeyId).Save();
-            _credentialStore.Save(enrolled.Secret);
+            var settingsBytes = JsonSerializer.SerializeToUtf8Bytes(new AgentSettings(apiUrl, enrolled.AgentId, enrolled.DeviceId, enrolled.KeyId), new JsonSerializerOptions { WriteIndented = true });
+            var protectedSecret = System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(enrolled.Secret), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+            try { await Task.Run(() => ProfileRegistration.Commit(AgentProfile.DataDirectory, settingsBytes, protectedSecret, allowOverwrite: true)); }
+            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(protectedSecret); }
             _credentialCheckAfter = default;
             QueueMarker("agent.start");
             AgentIdBox.Text = enrolled.AgentId;

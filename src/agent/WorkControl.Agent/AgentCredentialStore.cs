@@ -15,6 +15,7 @@ public sealed class AgentCredentialStore
 
     public string? Load()
     {
+        ProfileRegistration.Recover(AgentProfile.DataDirectory);
         if (!File.Exists(SecretPath)) return null;
         try
         {

@@ -10,6 +10,7 @@ public sealed class AtomicProfileFileTests
     [Theory]
     [InlineData(".agent-settings.json.00000000000000000000000000000001.tmp", true)]
     [InlineData(".agent-credential.bin.00000000000000000000000000000001.tmp", true)]
+    [InlineData(".agent-registration.pending.00000000000000000000000000000001.tmp", true)]
     [InlineData(".agent-settings.json.not-a-guid.tmp", false)]
     [InlineData(".agent-settings.json.00000000000000000000000000000001.txt", false)]
     [InlineData(".other.00000000000000000000000000000001.tmp", false)]

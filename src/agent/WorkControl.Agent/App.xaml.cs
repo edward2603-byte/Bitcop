@@ -13,6 +13,13 @@ public partial class App : Application
         var mode = AgentProfile.IsRealPilot ? "real" : AgentProfile.IsSyntheticPilot ? "synthetic" : "local";
         _instance = new Mutex(true, $"Local\\WorkControl-Agent-{sid}-{mode}", out _ownsInstance);
         if (!_ownsInstance) { Shutdown(); return; }
+        try { ProfileRegistration.Recover(AgentProfile.DataDirectory); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Text.Json.JsonException)
+        {
+            MessageBox.Show("Не удалось восстановить регистрацию клиента. Данные не удалены; обратитесь к администратору WorkControl.", "WorkControl", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Shutdown();
+            return;
+        }
         base.OnStartup(e);
     }
     protected override void OnExit(ExitEventArgs e)

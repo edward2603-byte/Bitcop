@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../src/agent/WorkControl.Agent/AtomicProfileFile.cs" Link="AtomicProfileFile.cs" />
+    <Compile Include="../../../src/agent/WorkControl.Agent/ProfileRegistration.cs" Link="ProfileRegistration.cs" />
   </ItemGroup>
 </Project>
