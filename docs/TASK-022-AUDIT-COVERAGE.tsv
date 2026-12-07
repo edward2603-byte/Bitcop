@@ -8,8 +8,8 @@ bootstrap-admin.bat	прочитан; фактическое создание а
 docs/AGENT_SECURITY.md	прочитан; уточнены профиль и восстановление	25b951e
 docs/ARCHITECTURE.md	прочитан; добавлена ссылка на карту TASK-022	25b951e
 docs/ARCHIVE-RETENTION-RFC.md	прочитан; автоматическое хранение не включено	25b951e
-docs/AUDIT-ARCHITECTURE.md	не проверен в TASK-022	25b951e
-docs/AUDIT-FINDINGS.md	не проверен в TASK-022	25b951e
+docs/AUDIT-ARCHITECTURE.md	прочитан; помечен как исторический снимок	25b951e
+docs/AUDIT-FINDINGS.md	прочитан; ссылка на актуальный реестр	25b951e
 docs/CLIENT-RELIABILITY.md	прочитан; исправлены устаревшие сведения об очереди и профиле	25b951e
 docs/CLIENT_PROTECTION_PENDING.md	прочитан; помечен как исторический документ	25b951e
 docs/CLIENT_TRAY.md	прочитан; помечен как исторический документ	25b951e
@@ -20,10 +20,10 @@ docs/FIRST_RUN_CHECKLIST.md	прочитан; исторический LOCAL о�
 docs/INSTALLER-SIZE-REPORT.md	прочитан; результаты помечены историческими	25b951e
 docs/METRICS_SPEC.md	прочитан; уточнены границы календарных суток	25b951e
 docs/MODULE_INDEX.md	прочитан; границы модулей сверены с картой TASK-022	25b951e
-docs/NETWORK_PILOT.md	не проверен в TASK-022	25b951e
-docs/OPTIMIZATION-BASELINE.md	не проверен в TASK-022	25b951e
-docs/OPTIMIZATION-FINAL-RESULT.md	не проверен в TASK-022	25b951e
-docs/PILOT-3-PC-TEST-PLAN.md	не проверен в TASK-022	25b951e
+docs/NETWORK_PILOT.md	прочитан; исторический сетевой сценарий отделён от текущего допуска	25b951e
+docs/OPTIMIZATION-BASELINE.md	прочитан; исторические замеры не считаются результатом текущего SHA	25b951e
+docs/OPTIMIZATION-FINAL-RESULT.md	прочитан; предыдущий CI не считается проверкой текущего SHA	25b951e
+docs/PILOT-3-PC-TEST-PLAN.md	прочитан; исторический профиль отделён от будущего комплекта	25b951e
 docs/PRODUCT_CONCEPT.md	прочитан; пользовательское правило отделено от исходных данных	25b951e
 docs/REQUIREMENTS.md	прочитан; исторические требования помечены в документе	25b951e
 docs/SERVER-PERFORMANCE.md	прочитан; уточнены синтетические и сетевые проверки	25b951e
@@ -193,7 +193,7 @@ tools/two-pc-pilot/OneClick/App.xaml	прочитан; реальный инте
 tools/two-pc-pilot/OneClick/App.xaml.cs	прочитан; реальная установка не запускалась	25b951e
 tools/two-pc-pilot/OneClick/MainWindow.xaml	прочитан; реальный интерфейс не испытывался	25b951e
 tools/two-pc-pilot/OneClick/MainWindow.xaml.cs	прочитан; реальная установка и удаление не проверены	25b951e
-tools/two-pc-pilot/OneClick/WorkControl.OneClick.csproj	прочитан; сборка требует проверенного архива	25b951e
+tools/two-pc-pilot/OneClick/WorkControl.OneClick.csproj	прочитан; сборка с историческим архивом прошла; установка не выполнялась	25b951e
 tools/two-pc-pilot/Packager/Program.cs	прочитан; см. BUILD-02; реальные архивы не создавались	25b951e
 tools/two-pc-pilot/Packager/WorkControl.PilotPackager.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/two-pc-pilot/Precheck/Program.cs	прочитан; сборка прошла; на реальной сети не запускался	25b951e
