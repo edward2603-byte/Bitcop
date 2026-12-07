@@ -79,7 +79,7 @@ src/agent/WorkControl.Agent/WorkControl.Agent.csproj	не проверен в TA
 src/agent/WorkControl.Agent/employee.bat	не проверен в TASK-022	25b951e
 src/server/WorkControl.Api/Contracts/AgentContracts.cs	проверен; ограничения см. реестр	25b951e
 src/server/WorkControl.Api/Domain/Entities.cs	не проверен в TASK-022	25b951e
-src/server/WorkControl.Api/Infrastructure/DatabaseBootstrap.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Infrastructure/DatabaseBootstrap.cs	проверен; транзакция bootstrap, тест SQLite; PostgreSQL не проверен	TASK-022
 src/server/WorkControl.Api/Infrastructure/DemoData.cs	не проверен в TASK-022	25b951e
 src/server/WorkControl.Api/Infrastructure/PilotShutdownService.cs	не проверен в TASK-022	25b951e
 src/server/WorkControl.Api/Infrastructure/SyntheticPilotDatabase.cs	не проверен в TASK-022	25b951e
@@ -154,20 +154,20 @@ tests/WorkControl.Api.Tests/ScheduledWorkTests.cs	не проверен в TASK-
 tests/WorkControl.Api.Tests/StartupSecurityTests.cs	не проверен в TASK-022	25b951e
 tests/WorkControl.Api.Tests/SyntheticPilotTests.cs	не проверен в TASK-022	25b951e
 tests/WorkControl.Api.Tests/WorkControl.Api.Tests.csproj	не проверен в TASK-022	25b951e
-tools/ArchivePrototype/Program.cs	не проверен в TASK-022	25b951e
+tools/ArchivePrototype/Program.cs	прочитан; выполнение в этом проходе не запускалось	25b951e
 tools/ArchivePrototype/WorkControl.ArchivePrototype.csproj	не проверен в TASK-022	25b951e
 tools/PackageProfiles/Program.cs	не проверен в TASK-022	25b951e
 tools/PackageProfiles/WorkControl.PackageProfiles.csproj	не проверен в TASK-022	25b951e
-tools/Packaging/AtomicFilePublisher.cs	не проверен в TASK-022	25b951e
-tools/Packaging/OwnedDirectory.cs	не проверен в TASK-022	25b951e
-tools/Packaging/PackageArchive.cs	не проверен в TASK-022	25b951e
+tools/Packaging/AtomicFilePublisher.cs	прочитан; существующие тесты	25b951e
+tools/Packaging/OwnedDirectory.cs	прочитан; существующие тесты	25b951e
+tools/Packaging/PackageArchive.cs	прочитан; существующие тесты упаковки	25b951e
 tools/Packaging/WorkControl.Packaging.csproj	не проверен в TASK-022	25b951e
 tools/PerformanceProbe/Program.cs	проверен; исправлен; см. замеры	25b951e
 tools/PerformanceProbe/WorkControl.PerformanceProbe.csproj	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/AdminSetup/App.xaml	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/AdminSetup/App.xaml.cs	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/AdminSetup/MainWindow.xaml	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/AdminSetup/MainWindow.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/AdminSetup/MainWindow.xaml.cs	прочитан; сборка прошла; реальные учётные записи не менялись	25b951e
 tools/two-pc-pilot/AdminSetup/WorkControl.PilotAdminSetup.csproj	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/BUILD_INSTALLER.cmd	прочитан; фактическая сборка не запускалась	25b951e
 tools/two-pc-pilot/BUILD_PACKAGE.cmd	не проверен в TASK-022	25b951e
@@ -179,24 +179,24 @@ tools/two-pc-pilot/ClientSetup/App.xaml.cs	не проверен в TASK-022	25b
 tools/two-pc-pilot/ClientSetup/MainWindow.xaml	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/ClientSetup/MainWindow.xaml.cs	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/ClientSetup/WorkControl.PilotClientSetup.csproj	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/DatabaseCheck/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/DatabaseCheck/Program.cs	прочитан; рабочая БД не открывалась	25b951e
 tools/two-pc-pilot/DatabaseCheck/WorkControl.PilotDatabaseCheck.csproj	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/HostsSetup/HostsContent.cs	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/HostsSetup/PilotAddressPolicy.cs	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/HostsSetup/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/HostsSetup/HostsContent.cs	прочитан; существующие тесты	25b951e
+tools/two-pc-pilot/HostsSetup/PilotAddressPolicy.cs	прочитан; существующие тесты	25b951e
+tools/two-pc-pilot/HostsSetup/Program.cs	прочитан; сборка прошла; реальный hosts не изменялся	25b951e
 tools/two-pc-pilot/HostsSetup/WorkControl.HostsSetup.csproj	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/ManagedSetup/ManagedUninstall.cs	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/ManagedSetup/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ManagedSetup/ManagedUninstall.cs	прочитан; существующие тесты; реальное удаление не выполнялось	25b951e
+tools/two-pc-pilot/ManagedSetup/Program.cs	прочитан; сборка прошла; реальная установка не проверена	25b951e
 tools/two-pc-pilot/ManagedSetup/WorkControl.ManagedSetup.csproj	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/NEW_CLIENT_PACKAGE.ps1	прочитан; синтаксис проверен; практическое выполнение не проверено	25b951e
 tools/two-pc-pilot/OneClick/App.xaml	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/OneClick/App.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/OneClick/App.xaml.cs	прочитан; реальная установка не запускалась	25b951e
 tools/two-pc-pilot/OneClick/MainWindow.xaml	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/OneClick/MainWindow.xaml.cs	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/OneClick/WorkControl.OneClick.csproj	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/Packager/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Packager/Program.cs	прочитан; см. BUILD-02; реальные архивы не создавались	25b951e
 tools/two-pc-pilot/Packager/WorkControl.PilotPackager.csproj	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/Precheck/Program.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Precheck/Program.cs	прочитан; сборка прошла; на реальной сети не запускался	25b951e
 tools/two-pc-pilot/Precheck/WorkControl.PilotPrecheck.csproj	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/SERVER_PRECHECK.cmd	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/SERVER_PRECHECK.ps1	прочитан; синтаксис проверен; практическое выполнение не проверено	25b951e
@@ -204,7 +204,7 @@ tools/two-pc-pilot/SERVER_START.cmd	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/ServerLauncher/App.xaml	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/ServerLauncher/App.xaml.cs	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/ServerLauncher/MainWindow.xaml	не проверен в TASK-022	25b951e
-tools/two-pc-pilot/ServerLauncher/MainWindow.xaml.cs	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ServerLauncher/MainWindow.xaml.cs	прочитан; сборка прошла; реальный сервер не запускался	25b951e
 tools/two-pc-pilot/ServerLauncher/WorkControl.PilotServerLauncher.csproj	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/client/CLIENT_CHECK.cmd	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/client/CLIENT_CHECK.ps1	прочитан; синтаксис проверен; практическое выполнение не проверено	25b951e
@@ -230,6 +230,9 @@ tests/WorkControl.Api.Tests/Task022IngestionBenchmarks.cs	новый файл TA
 src/agent/WorkControl.Agent/AtomicProfileFile.cs	новый файл TASK-022; проверен тестами	TASK-022
 tests/WorkControl.Api.Tests/AtomicProfileFileTests.cs	новый файл TASK-022; проверен	TASK-022
 tools/two-pc-pilot/OneClick/ProfileTemporaryFile.cs	новый файл TASK-022; проверен тестами имён	TASK-022
+src/agent/WorkControl.Agent/IdleTickGuard.cs	новый файл TASK-022; проверен тестами	TASK-022
+tests/WorkControl.Api.Tests/IdleTickGuardTests.cs	новый файл TASK-022; проверен	TASK-022
+tests/WorkControl.Api.Tests/BootstrapIntegrityTests.cs	новый файл TASK-022; проверен	TASK-022
 docs/TASK-022-CODE-OPTIMIZATION.md	документация текущего этапа; не заменяет проверку кода	TASK-022
 docs/TASK-022-AUDIT-COVERAGE.md	документация текущего этапа; не заменяет проверку кода	TASK-022
 docs/TASK-022-AUDIT-COVERAGE.tsv	документация текущего этапа; не заменяет проверку кода	TASK-022

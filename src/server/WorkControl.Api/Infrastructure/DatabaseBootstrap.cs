@@ -20,7 +20,10 @@ public static class DatabaseBootstrap
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         foreach (var role in AppRoles.All)
             if (!await roleManager.RoleExistsAsync(role))
-                await roleManager.CreateAsync(new IdentityRole<Guid>(role));
+            {
+                var created = await roleManager.CreateAsync(new IdentityRole<Guid>(role));
+                if (!created.Succeeded) throw new InvalidOperationException($"Не удалось создать роль {role}.");
+            }
     }
 
     private static async Task BaselineLegacySqliteAsync(WorkControlDbContext db, CancellationToken ct)
@@ -48,6 +51,10 @@ public static class DatabaseBootstrap
     {
         await using var scope = services.CreateAsyncScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+        // The user and its ADMIN role must become visible together. A failed
+        // assignment must not leave a user that prevents bootstrap retry.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         if (await userManager.Users.AnyAsync())
         {
             Console.Error.WriteLine("Bootstrap отменён: в базе уже есть пользователи.");
@@ -60,7 +67,13 @@ public static class DatabaseBootstrap
             foreach (var error in result.Errors) Console.Error.WriteLine(error.Description);
             return 3;
         }
-        await userManager.AddToRoleAsync(user, AppRoles.Admin);
+        var assigned = await userManager.AddToRoleAsync(user, AppRoles.Admin);
+        if (!assigned.Succeeded)
+        {
+            Console.Error.WriteLine("Не удалось назначить роль администратора; создание отменено.");
+            return 4;
+        }
+        await transaction.CommitAsync();
         Console.WriteLine($"Локальный администратор {email} создан. Пароль не сохранён приложением.");
         return 0;
     }

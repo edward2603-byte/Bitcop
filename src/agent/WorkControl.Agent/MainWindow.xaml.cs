@@ -76,7 +76,12 @@ public partial class MainWindow : Window
         _heartbeat = new PeriodicActivityCapture(TimeSpan.FromSeconds(30), CaptureHeartbeat,
             _ => PostCaptureError());
         _idleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _idleTimer.Tick += (_, _) => CheckLongIdle();
+        _idleTimer.Tick += (_, _) => IdleTickGuard.Run(CheckLongIdle, () =>
+        {
+            _hasCredential = false;
+            _credentialCheckAfter = DateTimeOffset.UtcNow.AddSeconds(5);
+            StatusText.Text = "Не удалось прочитать профиль или локальную очередь. Проверьте доступ и свободное место.";
+        });
         Loaded += async (_, _) =>
         {
             var managed = AgentProfile.IsRealPilot && ManagedStartup.IsConfiguredForCurrentUser();
