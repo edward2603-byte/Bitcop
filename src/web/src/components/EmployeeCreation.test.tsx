@@ -31,3 +31,19 @@ it('передаёт отдельные поля и сохраняет сотр�
   expect(JSON.parse(String(call?.[1]?.body))).toEqual({ lastName: 'Тестов', firstName: 'Тест', middleName: 'Тестович', department: 'Проектный отдел', group: 'Группа 1', jobTitle: 'Специалист', phone: '+70000000000', email: 'test@example.test' });
   expect(call?.[1]?.headers).toMatchObject({ 'X-CSRF-TOKEN': 'test-csrf' });
 });
+
+it('после редактирования сообщает о сохранении даже при ошибке обновления списка', async () => {
+  const employee = { lastName: 'Тестов', firstName: 'Тест', middleName: 'Тестович', department: 'Отдел', group: 'Группа', jobTitle: 'Специалист', phone: '', email: '' };
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    if (path === '/api/admin/organization-structure') return response([]);
+    if (path === '/api/auth/csrf') return response({ token: 'test-csrf' });
+    if (path === '/api/admin/employees/person-1' && !init?.method) return response(employee);
+    if (path === '/api/admin/employees/person-1' && init?.method === 'POST') return response({ id: 'person-1' });
+    throw new Error('unexpected request');
+  }));
+  render(<EmployeeCreation employeeId="person-1" onCreated={vi.fn().mockRejectedValue(new Error('offline'))} />);
+  await screen.findByDisplayValue('Тестов');
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+  expect(await screen.findByText('Изменения сохранены. Не удалось обновить справочник; обновите страницу.')).toBeInTheDocument();
+});

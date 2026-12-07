@@ -21,7 +21,7 @@ export function EmployeeCreation({ onCreated, employeeId }: { onCreated: () => P
       if (employeeId) await updateEmployee(employeeId, clean); else await createEmployee(clean);
       if (!employeeId) setValues(initial);
       setMessage(employeeId ? 'Изменения сохранены.' : 'Сотрудник добавлен. Компьютер подключается отдельно.');
-      try { await onCreated(); setDepartments(await getOrganizationStructure()); } catch { setMessage('Сотрудник добавлен. Не удалось обновить справочник; обновите страницу.'); }
+      try { await onCreated(); setDepartments(await getOrganizationStructure()); } catch { setMessage(`${employeeId ? 'Изменения сохранены.' : 'Сотрудник добавлен.'} Не удалось обновить справочник; обновите страницу.`); }
     } catch (error) { setMessage(error instanceof ApiError && error.status >= 500 ? 'Ошибка сервера. Данные не сохранены; обратитесь к администратору.' : error instanceof ApiError && error.status === 401 ? 'Сеанс завершён. Войдите в панель заново.' : error instanceof ApiError && error.status === 403 ? 'Недостаточно прав или истёк защитный токен.' : error instanceof ApiError && error.status === 409 ? (employeeId ? 'Изменение подразделения и группы сотрудника не предусмотрено.' : 'Необходимо настроить одну организацию перед добавлением.') : 'Не удалось сохранить сотрудника. Проверьте данные, почту и соединение.'); }
     finally { setBusy(false); }
   };

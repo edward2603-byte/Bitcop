@@ -6,4 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../src/agent/WorkControl.Agent/AtomicProfileFile.cs" Link="AtomicProfileFile.cs" />
+  </ItemGroup>
 </Project>

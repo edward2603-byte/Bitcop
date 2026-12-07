@@ -33,6 +33,21 @@ public sealed class AtomicProfileFileTests
     }
 
     [Fact]
+    public void Create_only_does_not_replace_existing_profile()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"workcontrol-profile-{Guid.NewGuid():N}");
+        var path = Path.Combine(directory, "synthetic.json");
+        try
+        {
+            AtomicProfileFile.Write(path, Encoding.UTF8.GetBytes("before"), overwrite: false);
+            Assert.Throws<IOException>(() => AtomicProfileFile.Write(path, Encoding.UTF8.GetBytes("after"), overwrite: false));
+            Assert.Equal("before", File.ReadAllText(path));
+            Assert.Single(Directory.GetFiles(directory));
+        }
+        finally { if (File.Exists(path)) File.Delete(path); if (Directory.Exists(directory)) Directory.Delete(directory); }
+    }
+
+    [Fact]
     public void Locked_destination_preserves_previous_file_and_cleans_temporary_file()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"workcontrol-profile-{Guid.NewGuid():N}");

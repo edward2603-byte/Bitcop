@@ -192,8 +192,11 @@ public partial class MainWindow : Window
                 bool createdSecret = false, createdSettings = false;
                 try
                 {
-                    await using (var stream = new FileStream(secretPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { createdSecret = true; await stream.WriteAsync(credentials); }
-                    await using (var stream = new FileStream(settingsPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { createdSettings = true; await stream.WriteAsync(Encoding.UTF8.GetBytes(config)); }
+                    await Task.Run(() =>
+                    {
+                        WorkControl.Agent.AtomicProfileFile.Write(secretPath, credentials, overwrite: false); createdSecret = true;
+                        WorkControl.Agent.AtomicProfileFile.Write(settingsPath, Encoding.UTF8.GetBytes(config), overwrite: false); createdSettings = true;
+                    });
                 }
                 catch { if (createdSettings) File.Delete(settingsPath); if (createdSecret) File.Delete(secretPath); throw; }
                 finally { CryptographicOperations.ZeroMemory(credentials); }
