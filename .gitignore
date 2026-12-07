@@ -16,6 +16,13 @@ config/server.local.env
 *.db
 *.db-shm
 *.db-wal
+*.db-journal
+agent-settings.json
+agent-credential.bin
+agent-registration.pending
+.agent-settings.json.*.tmp
+.agent-credential.bin.*.tmp
+.agent-registration.pending.*.tmp
 release/
 artifacts/
 .tools/

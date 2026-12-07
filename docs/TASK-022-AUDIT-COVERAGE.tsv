@@ -1,7 +1,7 @@
 path	status	baseline
-.gitattributes	не проверен в TASK-022	25b951e
+.gitattributes	прочитан; статическая проверка конфигурации	25b951e
 .github/workflows/verify.yml	проверен; ограничения см. реестр	25b951e
-.gitignore	не проверен в TASK-022	25b951e
+.gitignore	прочитан; статическая проверка конфигурации	25b951e
 AGENTS.md	проверен; ограничения см. реестр	25b951e
 README.md	не проверен в TASK-022	25b951e
 bootstrap-admin.bat	не проверен в TASK-022	25b951e
@@ -50,7 +50,7 @@ docs/TASK-013-CLIENT-ADDRESS.md	не проверен в TASK-022	25b951e
 docs/TASK-014-OPTIMIZATION.md	не проверен в TASK-022	25b951e
 docs/WorkControl_TASK-003_FULL.md	не проверен в TASK-022	25b951e
 docs/СБВ.md	не проверен в TASK-022	25b951e
-global.json	не проверен в TASK-022	25b951e
+global.json	прочитан; статическая проверка конфигурации	25b951e
 manager.bat	не проверен в TASK-022	25b951e
 scripts/bootstrap-admin.ps1	прочитан; синтаксис проверен; создание администратора не запускалось	25b951e
 scripts/prepare-pilot.ps1	прочитан; синтаксис проверен; фактическая публикация не запускалась	25b951e
@@ -78,7 +78,7 @@ src/agent/WorkControl.Agent/UserActivityProbe.cs	проверен; ограни�
 src/agent/WorkControl.Agent/WorkControl.Agent.csproj	прочитан; сборка .NET/WPF проверена	TASK-022
 src/agent/WorkControl.Agent/employee.bat	не проверен в TASK-022	25b951e
 src/server/WorkControl.Api/Contracts/AgentContracts.cs	проверен; ограничения см. реестр	25b951e
-src/server/WorkControl.Api/Domain/Entities.cs	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Domain/Entities.cs	прочитан; схема и миграции не менялись в TASK-022	25b951e
 src/server/WorkControl.Api/Infrastructure/DatabaseBootstrap.cs	проверен; транзакция bootstrap, тест SQLite; PostgreSQL не проверен	TASK-022
 src/server/WorkControl.Api/Infrastructure/DemoData.cs	прочитан; синтетические данные создаются в тестовом API	TASK-022
 src/server/WorkControl.Api/Infrastructure/PilotShutdownService.cs	прочитан; только stdin-команда, отмена учитывается; реальный запуск отдельно	TASK-022
@@ -99,16 +99,16 @@ src/server/WorkControl.Api/Modules/Telemetry/ActivityTimeline.cs	провере�
 src/server/WorkControl.Api/Modules/Telemetry/ScheduledWork.cs	проверен; ограничения см. реестр	25b951e
 src/server/WorkControl.Api/Modules/Telemetry/TelemetryService.cs	проверен; исправлен; ограничения см. реестр	25b951e
 src/server/WorkControl.Api/Program.cs	проверен; исправлен; ограничения см. реестр	25b951e
-src/server/WorkControl.Api/Properties/launchSettings.json	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/Properties/launchSettings.json	прочитан; статическая проверка конфигурации	25b951e
 src/server/WorkControl.Api/Security/AgentAuthenticationHandler.cs	проверен; см. реестр замечаний	25b951e
 src/server/WorkControl.Api/Security/ApiExceptionHandler.cs	проверен; см. реестр замечаний	25b951e
 src/server/WorkControl.Api/Security/SecurityServices.cs	проверен; исправлен; ограничения см. реестр	25b951e
-src/server/WorkControl.Api/WorkControl.Api.csproj	не проверен в TASK-022	25b951e
-src/server/WorkControl.Api/appsettings.Development.json	не проверен в TASK-022	25b951e
-src/server/WorkControl.Api/appsettings.json	не проверен в TASK-022	25b951e
-src/web/index.html	не проверен в TASK-022	25b951e
+src/server/WorkControl.Api/WorkControl.Api.csproj	прочитан; статическая проверка конфигурации	25b951e
+src/server/WorkControl.Api/appsettings.Development.json	прочитан; статическая проверка конфигурации	25b951e
+src/server/WorkControl.Api/appsettings.json	прочитан; статическая проверка конфигурации	25b951e
+src/web/index.html	прочитан; статическая проверка конфигурации	25b951e
 src/web/package-lock.json	генерируемый; проверка согласованности ожидается	25b951e
-src/web/package.json	не проверен в TASK-022	25b951e
+src/web/package.json	прочитан; статическая проверка конфигурации	25b951e
 src/web/src/App.test.tsx	проверен; ограничения см. реестр	25b951e
 src/web/src/App.tsx	проверен; ограничения см. реестр	25b951e
 src/web/src/api/auth.ts	проверен; ограничения см. реестр	25b951e
@@ -129,10 +129,10 @@ src/web/src/components/TimeBar.tsx	не проверен в TASK-022	25b951e
 src/web/src/main.tsx	не проверен в TASK-022	25b951e
 src/web/src/styles.css	не проверен в TASK-022	25b951e
 src/web/src/testSetup.ts	не проверен в TASK-022	25b951e
-src/web/tsconfig.app.json	не проверен в TASK-022	25b951e
-src/web/tsconfig.json	не проверен в TASK-022	25b951e
-src/web/tsconfig.node.json	не проверен в TASK-022	25b951e
-src/web/vite.config.ts	не проверен в TASK-022	25b951e
+src/web/tsconfig.app.json	прочитан; статическая проверка конфигурации	25b951e
+src/web/tsconfig.json	прочитан; статическая проверка конфигурации	25b951e
+src/web/tsconfig.node.json	прочитан; статическая проверка конфигурации	25b951e
+src/web/vite.config.ts	прочитан; статическая проверка конфигурации	25b951e
 tests/WorkControl.Api.Tests/ActivityMetricsTests.cs	не проверен в TASK-022	25b951e
 tests/WorkControl.Api.Tests/ActivityQueryTests.cs	частично проверен; затронутые сценарии покрыты тестами	25b951e
 tests/WorkControl.Api.Tests/AdminAuthenticationTests.cs	не проверен в TASK-022	25b951e
@@ -155,15 +155,15 @@ tests/WorkControl.Api.Tests/StartupSecurityTests.cs	не проверен в TAS
 tests/WorkControl.Api.Tests/SyntheticPilotTests.cs	не проверен в TASK-022	25b951e
 tests/WorkControl.Api.Tests/WorkControl.Api.Tests.csproj	не проверен в TASK-022	25b951e
 tools/ArchivePrototype/Program.cs	прочитан; выполнение в этом проходе не запускалось	25b951e
-tools/ArchivePrototype/WorkControl.ArchivePrototype.csproj	не проверен в TASK-022	25b951e
-tools/PackageProfiles/Program.cs	не проверен в TASK-022	25b951e
-tools/PackageProfiles/WorkControl.PackageProfiles.csproj	не проверен в TASK-022	25b951e
+tools/ArchivePrototype/WorkControl.ArchivePrototype.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
+tools/PackageProfiles/Program.cs	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
+tools/PackageProfiles/WorkControl.PackageProfiles.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/Packaging/AtomicFilePublisher.cs	прочитан; существующие тесты	25b951e
 tools/Packaging/OwnedDirectory.cs	прочитан; существующие тесты	25b951e
 tools/Packaging/PackageArchive.cs	прочитан; существующие тесты упаковки	25b951e
-tools/Packaging/WorkControl.Packaging.csproj	не проверен в TASK-022	25b951e
+tools/Packaging/WorkControl.Packaging.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/PerformanceProbe/Program.cs	проверен; исправлен; см. замеры	25b951e
-tools/PerformanceProbe/WorkControl.PerformanceProbe.csproj	не проверен в TASK-022	25b951e
+tools/PerformanceProbe/WorkControl.PerformanceProbe.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/two-pc-pilot/AdminSetup/App.xaml	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/AdminSetup/App.xaml.cs	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/AdminSetup/MainWindow.xaml	не проверен в TASK-022	25b951e
@@ -173,21 +173,21 @@ tools/two-pc-pilot/BUILD_INSTALLER.cmd	прочитан; фактическая 
 tools/two-pc-pilot/BUILD_PACKAGE.cmd	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/BUILD_PACKAGE.ps1	прочитан; синтаксис проверен; практическое выполнение не проверено	25b951e
 tools/two-pc-pilot/Builder/Program.cs	прочитан; сборка прошла; см. BUILD-01	25b951e
-tools/two-pc-pilot/Builder/WorkControl.PilotBuilder.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Builder/WorkControl.PilotBuilder.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/two-pc-pilot/ClientSetup/App.xaml	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/ClientSetup/App.xaml.cs	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/ClientSetup/MainWindow.xaml	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/ClientSetup/MainWindow.xaml.cs	частично проверен; восстановление профиля; реальная установка не запускалась	25b951e
 tools/two-pc-pilot/ClientSetup/WorkControl.PilotClientSetup.csproj	прочитан; сборка прошла	25b951e
 tools/two-pc-pilot/DatabaseCheck/Program.cs	прочитан; рабочая БД не открывалась	25b951e
-tools/two-pc-pilot/DatabaseCheck/WorkControl.PilotDatabaseCheck.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/DatabaseCheck/WorkControl.PilotDatabaseCheck.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/two-pc-pilot/HostsSetup/HostsContent.cs	прочитан; существующие тесты	25b951e
 tools/two-pc-pilot/HostsSetup/PilotAddressPolicy.cs	прочитан; существующие тесты	25b951e
 tools/two-pc-pilot/HostsSetup/Program.cs	прочитан; сборка прошла; реальный hosts не изменялся	25b951e
-tools/two-pc-pilot/HostsSetup/WorkControl.HostsSetup.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/HostsSetup/WorkControl.HostsSetup.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/two-pc-pilot/ManagedSetup/ManagedUninstall.cs	прочитан; существующие тесты; реальное удаление не выполнялось	25b951e
 tools/two-pc-pilot/ManagedSetup/Program.cs	прочитан; сборка прошла; реальная установка не проверена	25b951e
-tools/two-pc-pilot/ManagedSetup/WorkControl.ManagedSetup.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/ManagedSetup/WorkControl.ManagedSetup.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/two-pc-pilot/NEW_CLIENT_PACKAGE.ps1	прочитан; синтаксис проверен; практическое выполнение не проверено	25b951e
 tools/two-pc-pilot/OneClick/App.xaml	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/OneClick/App.xaml.cs	прочитан; реальная установка не запускалась	25b951e
@@ -195,9 +195,9 @@ tools/two-pc-pilot/OneClick/MainWindow.xaml	не проверен в TASK-022	25
 tools/two-pc-pilot/OneClick/MainWindow.xaml.cs	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/OneClick/WorkControl.OneClick.csproj	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/Packager/Program.cs	прочитан; см. BUILD-02; реальные архивы не создавались	25b951e
-tools/two-pc-pilot/Packager/WorkControl.PilotPackager.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Packager/WorkControl.PilotPackager.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/two-pc-pilot/Precheck/Program.cs	прочитан; сборка прошла; на реальной сети не запускался	25b951e
-tools/two-pc-pilot/Precheck/WorkControl.PilotPrecheck.csproj	не проверен в TASK-022	25b951e
+tools/two-pc-pilot/Precheck/WorkControl.PilotPrecheck.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
 tools/two-pc-pilot/SERVER_PRECHECK.cmd	не проверен в TASK-022	25b951e
 tools/two-pc-pilot/SERVER_PRECHECK.ps1	прочитан; синтаксис проверен; практическое выполнение не проверено	25b951e
 tools/two-pc-pilot/SERVER_START.cmd	не проверен в TASK-022	25b951e
