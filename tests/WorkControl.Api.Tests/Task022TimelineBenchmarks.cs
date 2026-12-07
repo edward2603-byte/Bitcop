@@ -37,7 +37,31 @@ public sealed class Task022TimelineBenchmarks(ITestOutputHelper output)
         output.WriteLine($"2880 real-density synthetic samples; 100 warm runs. Before median={before[49]:F3}ms p95={before[94]:F3}ms allocation/run={allocatedBefore / 100}; After median={after[49]:F3}ms p95={after[94]:F3}ms allocation/run={allocatedAfter / 100}");
     }
 
-    private static void Measure(Func<TimelineResponse> calculate, double[] times, int index, ref long allocated)
+    [Fact]
+    public void Summary_reduction_matches_baseline_without_materializing_timestamp_array()
+    {
+        var start = DateTimeOffset.Parse("2026-01-02T00:00:00Z"); var end = start.AddDays(1);
+        var samples = Enumerable.Range(0, 2880).Select(i => new AgentEvent
+        {
+            EventType = "activity.status", OccurredAtUtc = start.AddSeconds(i * 30), PayloadJson = "{\"state\":\"active\"}"
+        }).Reverse().ToArray();
+        var timeline = ActivityTimeline.Build(samples, start, end, 90);
+        ActivitySummary Before() => Task022BaselineMetrics.FromTimeline(samples, timeline);
+        ActivitySummary After() => ActivityMetrics.FromTimeline(samples, timeline);
+        Assert.Equal(Before(), After());
+        Assert.Equal(Task022BaselineMetrics.FromTimeline([], timeline), ActivityMetrics.FromTimeline([], timeline));
+        for (var i = 0; i < 10; i++) { Before(); After(); }
+        var before = new double[200]; var after = new double[200]; long allocatedBefore = 0, allocatedAfter = 0;
+        for (var i = 0; i < 200; i++)
+        {
+            if (i % 2 == 0) { Measure(Before, before, i, ref allocatedBefore); Measure(After, after, i, ref allocatedAfter); }
+            else { Measure(After, after, i, ref allocatedAfter); Measure(Before, before, i, ref allocatedBefore); }
+        }
+        Array.Sort(before); Array.Sort(after);
+        output.WriteLine($"Summary only, 2880 samples, 200 warm runs. Before median={before[99]:F4}ms p95={before[189]:F4}ms allocation/run={allocatedBefore / 200}; After median={after[99]:F4}ms p95={after[189]:F4}ms allocation/run={allocatedAfter / 200}");
+    }
+
+    private static void Measure<T>(Func<T> calculate, double[] times, int index, ref long allocated)
     {
         var bytes = GC.GetAllocatedBytesForCurrentThread(); var watch = Stopwatch.StartNew();
         calculate(); watch.Stop();

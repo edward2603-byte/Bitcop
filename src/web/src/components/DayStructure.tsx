@@ -19,10 +19,12 @@ export function DayStructure({ rows, mode = 'structure' }: { rows: DashboardRow[
   const people = [...new Map(rows.filter(r => r.employeeId).map(r => [r.employeeId!, { name: r.employee, groupId: r.groupId }])).entries()];
   const toggle = (id: string, values: string[], set: (value: string[]) => void) => set(values.includes(id) ? values.filter(value => value !== id) : [...values, id]);
   async function load() {
+    controller.current?.abort();
+    const request = ++generation.current;
     const dates = datesBetween(start, end);
     if (!dates.length) { setMessage('Укажите корректный период не более 31 дня.'); return; }
-    controller.current?.abort(); const cancellation = new AbortController(); controller.current = cancellation;
-    const request = ++generation.current; setMessage('Загрузка…'); setDays(null);
+    const cancellation = new AbortController(); controller.current = cancellation;
+    setMessage('Загрузка…'); setDays(null);
     try { const result = await Promise.all(dates.map(async date => ({ date, rows: await loadDashboard(date, false, { signal: cancellation.signal }) }))); if (request === generation.current) { setDays(result); setMessage(''); } }
     catch { if (request === generation.current) setMessage('Не удалось загрузить период. Проверьте даты и соединение.'); }
   }

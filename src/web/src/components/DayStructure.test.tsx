@@ -1,10 +1,26 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DayStructure } from './DayStructure';
 import type { DashboardRow } from '../api/dashboard';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const row: DashboardRow = { employee: 'Тестовый сотрудник', group: 'Группа', employeeId: 'person-1', groupId: 'group-1', computer: 'PC', status: 'На связи', lastSeenAtUtc: null, firstSignalUtc: '2026-12-01T04:00:00Z', lastSignalUtc: '2026-12-01T08:23:00Z', activityState: 'Активен', observedSeconds: 15780, activeSeconds: 15780, idleSeconds: 0, unknownSeconds: 60 };
+it('не заменяет ошибку нового периода поздним ответом предыдущего запроса', async () => {
+  let release!: (value: { ok: boolean; json: () => Promise<DashboardRow[]> }) => void;
+  const fetcher = vi.fn(() => new Promise(resolve => { release = resolve; }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<DayStructure rows={[row]} />);
+  fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-12-01' } });
+  fireEvent.click(screen.getByText('Показать период'));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-11-30' } });
+  fireEvent.click(screen.getByText('Показать период'));
+  expect(screen.getByRole('status')).toHaveTextContent('Укажите корректный период');
+  await act(async () => release({ ok: true, json: async () => [row] }));
+  expect(screen.getByRole('status')).toHaveTextContent('Укажите корректный период');
+  expect(screen.queryByText('Тестовый сотрудник — PC')).not.toBeInTheDocument();
+});
 it('рассчитывает активность относительно восьми часов и отдельно указывает неизвестный период', () => {
   render(<DayStructure mode="productivity" rows={[row]} />);
   expect(screen.getByText(/54,8% от 8 ч/)).toBeInTheDocument();

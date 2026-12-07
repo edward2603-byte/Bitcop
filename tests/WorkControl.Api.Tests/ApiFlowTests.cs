@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -24,6 +25,7 @@ public sealed class ApiFlowTests : IAsyncLifetime
     private WebApplicationFactory<Program>? _factory;
     private HttpClient? _client;
     private Guid _employeeId;
+    private readonly DeletionRaceGate _deletionGate = new();
     private readonly string _keysPath = Path.Combine(Path.GetTempPath(), $"workcontrol-keys-{Guid.NewGuid():N}");
 
     public async Task InitializeAsync()
@@ -31,6 +33,7 @@ public sealed class ApiFlowTests : IAsyncLifetime
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.ConfigureLogging(logging => logging.ClearProviders());
+            builder.ConfigureServices(services => services.AddDbContext<WorkControlDbContext>(options => options.AddInterceptors(_deletionGate)));
             builder.UseEnvironment("Testing")
                 .UseSetting("ConnectionStrings:WorkControl", $"Data Source={_databasePath}")
                 .UseSetting("Database:Provider", "Sqlite")
@@ -468,6 +471,69 @@ public sealed class ApiFlowTests : IAsyncLifetime
         Assert.False(await db.Devices.AnyAsync(x => x.Id == enrolled.DeviceId));
         Assert.False(await db.AgentEvents.AnyAsync(x => x.DeviceId == enrolled.DeviceId));
         Assert.False(await db.AgentCredentials.AnyAsync(x => x.DeviceId == enrolled.DeviceId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Employee_deletion_and_event_obey_both_transaction_orders(bool eventFirst)
+    {
+        await LoginAsync("admin@test.local", Password);
+        var enrollment = await (await PostCsrfAsync($"/api/admin/employees/{_employeeId}/enrollment")).Content.ReadFromJsonAsync<CreateEnrollmentResponse>();
+        var enrolled = await (await _client!.PostAsJsonAsync("/api/agent/v1/enroll", new EnrollAgentRequest(enrollment!.Code, "SYNTHETIC-GATED-PC"))).Content.ReadFromJsonAsync<EnrollAgentResponse>();
+        Assert.NotNull(enrolled);
+        Assert.Equal(HttpStatusCode.NoContent, (await PostCsrfAsync($"/api/admin/devices/{enrolled.DeviceId}/approve", new ApproveDeviceRequest(_employeeId))).StatusCode);
+        var csrf = await GetCsrfAsync();
+        var item = new AgentEventRequest(Guid.NewGuid(), "activity.status", DateTimeOffset.UtcNow, "{\"state\":\"active\"}");
+        _deletionGate.EventFirst = eventFirst;
+        async Task<HttpResponseMessage> Delete()
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/admin/employees/{_employeeId}/delete") { Content = JsonContent.Create(new DeleteEmployeeRequest("DELETE")) };
+            request.Headers.Add("X-CSRF-TOKEN", csrf);
+            return await _client!.SendAsync(request);
+        }
+        var first = Task.Run(() => eventFirst ? SendAgentEventAsync(enrolled, item) : Delete());
+        Task<HttpResponseMessage>? second = null;
+        try
+        {
+            await _deletionGate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            second = Task.Run(() => { started.SetResult(); return eventFirst ? Delete() : SendAgentEventAsync(enrolled, item); });
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.Delay(150);
+            Assert.False(second.IsCompleted);
+        }
+        finally { _deletionGate.Release.TrySetResult(); }
+        using var firstResponse = await first.WaitAsync(TimeSpan.FromSeconds(15));
+        using var secondResponse = await second!.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal(eventFirst ? HttpStatusCode.OK : HttpStatusCode.NoContent, firstResponse.StatusCode);
+        if (eventFirst) Assert.Equal(HttpStatusCode.NoContent, secondResponse.StatusCode);
+        else Assert.Contains(secondResponse.StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
+        using var after = await SendAgentEventAsync(enrolled, item);
+        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+        using var scope = _factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+        Assert.False(await db.Employees.AnyAsync(x => x.Id == _employeeId));
+        Assert.False(await db.Devices.AnyAsync(x => x.Id == enrolled.DeviceId));
+        Assert.False(await db.AgentEvents.AnyAsync(x => x.DeviceId == enrolled.DeviceId));
+        Assert.False(await db.AgentCredentials.AnyAsync(x => x.DeviceId == enrolled.DeviceId));
+        Assert.False(await db.DeviceEnrollments.AnyAsync(x => x.EmployeeId == _employeeId));
+        Assert.Equal(1, await db.AuditEvents.CountAsync(x => x.Action == "employee.deleted"));
+    }
+
+    private sealed class DeletionRaceGate : SaveChangesInterceptor
+    {
+        public bool? EventFirst { get; set; }
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            var entries = eventData.Context!.ChangeTracker;
+            var hold = EventFirst == true ? entries.Entries<AgentEvent>().Any(e => e.State == EntityState.Added) :
+                EventFirst == false && entries.Entries<AuditEvent>().Any(e => e.State == EntityState.Added && e.Entity.Action == "employee.deleted");
+            if (hold) { Entered.TrySetResult(); await Release.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken); }
+            return result;
+        }
     }
 
     [Fact]

@@ -42,7 +42,13 @@ public static class ActivityMetrics
 
     public static ActivitySummary FromTimeline(IEnumerable<AgentEvent> events, TimelineResponse timeline)
     {
-        var samples = events.Where(x => x.EventType == "activity.status" && x.OccurredAtUtc >= timeline.StartUtc && x.OccurredAtUtc <= timeline.EndUtc).Select(x => x.OccurredAtUtc).ToArray();
+        DateTimeOffset? first = null, last = null;
+        foreach (var sample in events)
+        {
+            if (sample.EventType != "activity.status" || sample.OccurredAtUtc < timeline.StartUtc || sample.OccurredAtUtc > timeline.EndUtc) continue;
+            if (!first.HasValue || sample.OccurredAtUtc < first.Value) first = sample.OccurredAtUtc;
+            if (!last.HasValue || sample.OccurredAtUtc > last.Value) last = sample.OccurredAtUtc;
+        }
         var segments = timeline.Segments;
         var activeTicks = segments.Where(x => x.Kind == "active").Sum(x => (x.EndUtc - x.StartUtc).Ticks);
         var idleTicks = segments.Where(x => x.Kind == "idle").Sum(x => (x.EndUtc - x.StartUtc).Ticks);
@@ -50,7 +56,7 @@ public static class ActivityMetrics
         var idle = idleTicks / TimeSpan.TicksPerSecond;
         var period = (timeline.EndUtc - timeline.StartUtc).Ticks / TimeSpan.TicksPerSecond;
         return new ActivitySummary(active + idle, active, idle, period - active - idle,
-            samples.Length == 0 ? null : samples.Min(), samples.Length == 0 ? null : samples.Max());
+            first, last);
     }
 
     internal static string? SampleState(string? payload)
