@@ -10,12 +10,13 @@ public sealed class AgentCredentialStore
     public void Save(string secret)
     {
         var encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(secret), null, DataProtectionScope.CurrentUser);
-        AtomicProfileFile.Write(SecretPath, encrypted);
+        ProfileRegistration.Execute(AgentProfile.DataDirectory, () => AtomicProfileFile.Write(SecretPath, encrypted));
     }
 
-    public string? Load()
+    public string? Load() => ProfileRegistration.Read(AgentProfile.DataDirectory, LoadWithoutRecovery);
+
+    internal string? LoadWithoutRecovery()
     {
-        ProfileRegistration.Recover(AgentProfile.DataDirectory);
         if (!File.Exists(SecretPath)) return null;
         try
         {
@@ -29,6 +30,6 @@ public sealed class AgentCredentialStore
 
     public void Delete()
     {
-        if (File.Exists(SecretPath)) File.Delete(SecretPath);
+        ProfileRegistration.Execute(AgentProfile.DataDirectory, () => { if (File.Exists(SecretPath)) File.Delete(SecretPath); });
     }
 }

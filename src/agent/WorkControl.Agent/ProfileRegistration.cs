@@ -8,14 +8,13 @@ namespace WorkControl.Agent;
 public static class ProfileRegistration
 {
     private const string JournalName = "agent-registration.pending";
-    private static readonly object Gate = new();
     private sealed record Journal(byte[] Settings, byte[] ProtectedSecret, string? PreviousSettings, string? PreviousSecret);
 
     public static void Commit(string directory, byte[] settings, byte[] protectedSecret, bool allowOverwrite)
     {
         if (settings is null || settings.Length is 0 or > 1048576 || protectedSecret is null || protectedSecret.Length is 0 or > 1048576)
             throw new InvalidDataException("Некорректные данные регистрации клиента.");
-        lock (Gate)
+        WithProfileLock(directory, () =>
         {
             RecoverCore(directory);
             Directory.CreateDirectory(directory);
@@ -28,10 +27,36 @@ public static class ProfileRegistration
             var journal = new Journal(settings, protectedSecret, previousSettings, previousSecret);
             AtomicProfileFile.Write(Path.Combine(directory, JournalName), JsonSerializer.SerializeToUtf8Bytes(journal), overwrite: false);
             RecoverCore(directory);
-        }
+        });
     }
 
-    public static void Recover(string directory) { lock (Gate) RecoverCore(directory); }
+    public static void Recover(string directory) => WithProfileLock(directory, () => RecoverCore(directory));
+
+    public static void Execute(string directory, Action action) =>
+        WithProfileLock(directory, () => { RecoverCore(directory); action(); });
+
+    public static T Read<T>(string directory, Func<T> read)
+    {
+        T value = default!;
+        Execute(directory, () => value = read());
+        return value;
+    }
+
+    private static void WithProfileLock(string directory, Action action)
+    {
+        var canonical = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToUpperInvariant();
+        var name = "Global\\WorkControl-Registration-" + Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical)));
+        using var mutex = new Mutex(false, name);
+        var acquired = false;
+        try
+        {
+            try { acquired = mutex.WaitOne(TimeSpan.FromSeconds(2)); }
+            catch (AbandonedMutexException) { acquired = true; }
+            if (!acquired) throw new IOException("Профиль занят другим процессом WorkControl.");
+            action();
+        }
+        finally { if (acquired) mutex.ReleaseMutex(); }
+    }
 
     private static void RecoverCore(string directory)
     {

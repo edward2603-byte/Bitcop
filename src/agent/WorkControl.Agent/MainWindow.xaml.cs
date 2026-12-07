@@ -169,14 +169,17 @@ public partial class MainWindow : Window
         // The one-second idle timer must not read JSON and decrypt DPAPI every tick.
         // Sending/enrollment still read and validate the actual credential.
         if (DateTimeOffset.UtcNow < _credentialCheckAfter) return _hasCredential;
-        var settings = AgentSettings.Load();
-        _hasCredential = settings.KeyId.HasValue && !string.IsNullOrWhiteSpace(_credentialStore.Load());
+        var (settings, secret) = ReadCredentialProfile();
+        _hasCredential = settings.KeyId.HasValue && !string.IsNullOrWhiteSpace(secret);
         _credentialCheckAfter = DateTimeOffset.UtcNow.AddSeconds(30);
         return _hasCredential;
     }
 
     private bool _hasCredential;
     private DateTimeOffset _credentialCheckAfter;
+
+    private (AgentSettings Settings, string? Secret) ReadCredentialProfile() =>
+        ProfileRegistration.Read(AgentProfile.DataDirectory, () => (AgentSettings.LoadWithoutRecovery(), _credentialStore.LoadWithoutRecovery()));
 
     private async void EnrollButton_Click(object sender, RoutedEventArgs e)
     {
@@ -261,8 +264,8 @@ public partial class MainWindow : Window
     private void CaptureHeartbeat()
     {
         if (!_monitoring) return;
-        var settings = AgentSettings.Load();
-        if (!settings.KeyId.HasValue || string.IsNullOrWhiteSpace(_credentialStore.Load())) return;
+        var (settings, secret) = ReadCredentialProfile();
+        if (!settings.KeyId.HasValue || string.IsNullOrWhiteSpace(secret)) return;
         AgentSettings.EnsureApiUrl(settings.ApiUrl);
         var activity = CaptureSample(settings);
         // A blocked UI or network may delay delivery, but not the next sample.
@@ -301,8 +304,7 @@ public partial class MainWindow : Window
         var ownsDelivery = false;
         try
         {
-            var settings = AgentSettings.Load();
-            var secret = _credentialStore.Load();
+            var (settings, secret) = ReadCredentialProfile();
             if (!settings.KeyId.HasValue || string.IsNullOrWhiteSpace(secret))
                 throw new InvalidOperationException("Сначала подключите компьютер одноразовым кодом.");
             AgentSettings.EnsureApiUrl(settings.ApiUrl);
@@ -370,8 +372,7 @@ public partial class MainWindow : Window
         var requestNumber = ++_activityRequestNumber;
         try
         {
-            var settings = AgentSettings.Load();
-            var secret = _credentialStore.Load();
+            var (settings, secret) = ReadCredentialProfile();
             if (!settings.KeyId.HasValue || string.IsNullOrEmpty(secret)) { SyncText.Text = "Подключите этот компьютер и дождитесь одобрения администратора."; return; }
             var selected = HistoryDate.SelectedDate is { } date ? DateOnly.FromDateTime(date) : (DateOnly?)null;
             var data = await MyActivityClient.LoadAsync(_httpClient, settings.ApiUrl, new(settings.KeyId.Value, secret), selected, cancellation.Token);
@@ -432,8 +433,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                var settings = AgentSettings.Load();
-                var secret = _credentialStore.Load();
+                var (settings, secret) = ReadCredentialProfile();
                 if (settings.KeyId.HasValue && !string.IsNullOrEmpty(secret))
                 {
                     AgentSettings.EnsureApiUrl(settings.ApiUrl);

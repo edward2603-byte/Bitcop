@@ -6,9 +6,10 @@ public sealed record AgentSettings(string ApiUrl, string AgentId, Guid? DeviceId
 {
     private static string SettingsPath => Path.Combine(AgentProfile.DataDirectory, "agent-settings.json");
 
-    public static AgentSettings Load()
+    public static AgentSettings Load() => ProfileRegistration.Read(AgentProfile.DataDirectory, LoadWithoutRecovery);
+
+    internal static AgentSettings LoadWithoutRecovery()
     {
-        ProfileRegistration.Recover(AgentProfile.DataDirectory);
         var configuredUrl = Environment.GetEnvironmentVariable("WORKCONTROL_API_URL");
         if (File.Exists(SettingsPath))
         {
@@ -21,7 +22,7 @@ public sealed record AgentSettings(string ApiUrl, string AgentId, Guid? DeviceId
     public void Save()
     {
         var json = JsonSerializer.SerializeToUtf8Bytes(this, new JsonSerializerOptions { WriteIndented = true });
-        AtomicProfileFile.Write(SettingsPath, json);
+        ProfileRegistration.Execute(AgentProfile.DataDirectory, () => AtomicProfileFile.Write(SettingsPath, json));
     }
 
     public static void EnsureApiUrl(string apiUrl)
