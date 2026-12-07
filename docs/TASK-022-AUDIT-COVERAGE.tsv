@@ -27,17 +27,17 @@ docs/PILOT-3-PC-TEST-PLAN.md	прочитан; исторический проф
 docs/PRODUCT_CONCEPT.md	прочитан; пользовательское правило отделено от исходных данных	25b951e
 docs/REQUIREMENTS.md	прочитан; исторические требования помечены в документе	25b951e
 docs/SERVER-PERFORMANCE.md	прочитан; уточнены синтетические и сетевые проверки	25b951e
-docs/TASK-001.md	не проверен в TASK-022	25b951e
-docs/TASK-002.md	не проверен в TASK-022	25b951e
-docs/TASK-003-RESULT.md	не проверен в TASK-022	25b951e
-docs/TASK-003.md	не проверен в TASK-022	25b951e
-docs/TASK-003A-RESULT.md	не проверен в TASK-022	25b951e
-docs/TASK-003B-RESULT.md	не проверен в TASK-022	25b951e
-docs/TASK-003C-RESULT.md	не проверен в TASK-022	25b951e
-docs/TASK-003D-RESULT.md	не проверен в TASK-022	25b951e
-docs/TASK-003E-RESULT.md	не проверен в TASK-022	25b951e
+docs/TASK-001.md	прочитан; исторические требования заменены более поздними решениями	25b951e
+docs/TASK-002.md	прочитан; исторический статус не соответствует текущему	25b951e
+docs/TASK-003-RESULT.md	прочитан; исторический результат	25b951e
+docs/TASK-003.md	прочитан; первоначальный план не отражает последующую реализацию	25b951e
+docs/TASK-003A-RESULT.md	прочитан; исторический результат	25b951e
+docs/TASK-003B-RESULT.md	прочитан; исторический результат	25b951e
+docs/TASK-003C-RESULT.md	прочитан; исторический результат	25b951e
+docs/TASK-003D-RESULT.md	прочитан; исторический результат	25b951e
+docs/TASK-003E-RESULT.md	прочитан; исторический результат	25b951e
 docs/TASK-004-NET-RESULT.md	не проверен в TASK-022	25b951e
-docs/TASK-004-NET-USER-GUIDE.md	не проверен в TASK-022	25b951e
+docs/TASK-004-NET-USER-GUIDE.md	прочитан; исторические адреса и сертификат помечены	25b951e
 docs/TASK-005-ACTIVITY-TEST.md	не проверен в TASK-022	25b951e
 docs/TASK-006-RESULT.md	не проверен в TASK-022	25b951e
 docs/TASK-007-TIMELINE.md	не проверен в TASK-022	25b951e
@@ -46,7 +46,7 @@ docs/TASK-009-RESULT.md	не проверен в TASK-022	25b951e
 docs/TASK-010-RESULT.md	не проверен в TASK-022	25b951e
 docs/TASK-011-EMPLOYEE-CREATION.md	не проверен в TASK-022	25b951e
 docs/TASK-012-SBV.md	не проверен в TASK-022	25b951e
-docs/TASK-013-CLIENT-ADDRESS.md	не проверен в TASK-022	25b951e
+docs/TASK-013-CLIENT-ADDRESS.md	прочитан; исторический результат	25b951e
 docs/TASK-014-OPTIMIZATION.md	не проверен в TASK-022	25b951e
 docs/WorkControl_TASK-003_FULL.md	не проверен в TASK-022	25b951e
 docs/СБВ.md	не проверен в TASK-022	25b951e
