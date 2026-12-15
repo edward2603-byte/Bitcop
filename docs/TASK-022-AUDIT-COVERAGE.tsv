@@ -138,7 +138,7 @@ tests/WorkControl.Api.Tests/ActivityQueryTests.cs	прочитан; синтет
 tests/WorkControl.Api.Tests/AdminAuthenticationTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
 tests/WorkControl.Api.Tests/AgentBehaviorTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
 tests/WorkControl.Api.Tests/AgentContractsTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
-tests/WorkControl.Api.Tests/ApiFlowTests.cs	частично проверен; затронутые сценарии покрыты тестами	25b951e
+tests/WorkControl.Api.Tests/ApiFlowTests.cs	прочитан; сценарии SQLite/TestServer прошли; реальная сеть и PostgreSQL не проверены	25b951e
 tests/WorkControl.Api.Tests/AssemblyInfo.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
 tests/WorkControl.Api.Tests/BaselineMetrics.cs	прочитан; тесты и сравнения выполнены; реальные данные не использовались	25b951e
 tests/WorkControl.Api.Tests/BaselineTimeline.cs	прочитан; тесты и сравнения выполнены; реальные данные не использовались	25b951e
@@ -177,7 +177,7 @@ tools/two-pc-pilot/Builder/WorkControl.PilotBuilder.csproj	прочитан; с�
 tools/two-pc-pilot/ClientSetup/App.xaml	прочитан; реальная установка не запускалась	25b951e
 tools/two-pc-pilot/ClientSetup/App.xaml.cs	прочитан; реальная установка не запускалась	25b951e
 tools/two-pc-pilot/ClientSetup/MainWindow.xaml	прочитан; реальная установка не запускалась	25b951e
-tools/two-pc-pilot/ClientSetup/MainWindow.xaml.cs	частично проверен; восстановление профиля; реальная установка не запускалась	25b951e
+tools/two-pc-pilot/ClientSetup/MainWindow.xaml.cs	прочитан; обнаружен риск порядка проверки путей SETUP-01; реальная установка не запускалась	25b951e
 tools/two-pc-pilot/ClientSetup/WorkControl.PilotClientSetup.csproj	прочитан; сборка прошла	25b951e
 tools/two-pc-pilot/DatabaseCheck/Program.cs	прочитан; рабочая БД не открывалась	25b951e
 tools/two-pc-pilot/DatabaseCheck/WorkControl.PilotDatabaseCheck.csproj	прочитан; сборка ранее прошла; выполнение инструмента отдельно не проверено	25b951e
