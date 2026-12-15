@@ -20,11 +20,11 @@ public static class ActivityTimeline
         // Reuse parsed states for both adjacent samples and lock-pair witnesses.
         // This cache lives only for this calculation, so late events need no invalidation.
         var parsedSamples = all.Where(x => x.EventType == "activity.status")
-            .Select(x => new { Event = x, State = ActivityMetrics.SampleState(x.PayloadJson) }).ToArray();
+            .Select(x => new { Event = x, Sample = ActivityMetrics.Sample(x.PayloadJson) }).ToArray();
         var samples = parsedSamples.Where(x => x.Event.OccurredAtUtc >= start && x.Event.OccurredAtUtc <= end)
             .GroupBy(x => x.Event.OccurredAtUtc).OrderBy(x => x.Key)
-            .Select(g => new { Time = g.Key, Values = g.Select(x => x.State).Distinct().ToArray() })
-            .Select(x => new { x.Time, State = x.Values.Length == 1 ? x.Values[0] : null }).ToList();
+            .Select(g => new { Time = g.Key, Values = g.Select(x => x.Sample.State).Distinct().ToArray(), ThreeMinute = g.All(x => x.Sample.IntervalSeconds == 180) })
+            .Select(x => new { x.Time, State = x.Values.Length == 1 ? x.Values[0] : null, x.ThreeMinute }).ToList();
         var barriers = day.Where(x => ObservationBarriers.Contains(x.EventType)).Select(x => x.OccurredAtUtc).Order().ToList();
         var barrierIndex = 0;
         var segments = new List<TimelineSegment>();
@@ -41,7 +41,8 @@ public static class ActivityTimeline
             var a = samples[i]; var b = samples[i + 1];
             while (barrierIndex < barriers.Count && barriers[barrierIndex] < a.Time) barrierIndex++;
             Add(cursor, a.Time, "unknown");
-            var supported = a.State is not null && a.State == b.State && (b.Time - a.Time).TotalSeconds <= maxGapSeconds &&
+            var allowedGap = a.ThreeMinute && b.ThreeMinute ? Math.Max(maxGapSeconds, 270) : maxGapSeconds;
+            var supported = a.State is not null && a.State == b.State && (b.Time - a.Time).TotalSeconds <= allowedGap &&
                 (barrierIndex == barriers.Count || barriers[barrierIndex] > b.Time);
             var kind = supported ? a.State!.StartsWith("active|", StringComparison.Ordinal) ? "active" : "idle" : "unknown";
             Add(a.Time, b.Time, kind);
@@ -52,7 +53,7 @@ public static class ActivityTimeline
         // Any conflicting signal or lifecycle marker invalidates the pair. Absence of
         // a marker is not evidence that the device slept or was locked.
         var ordered = all.Where(x => ObservationBarriers.Contains(x.EventType)).OrderBy(x => x.OccurredAtUtc).ToList();
-        var activeTimes = parsedSamples.Where(x => x.State?.StartsWith("active|", StringComparison.Ordinal) == true)
+        var activeTimes = parsedSamples.Where(x => x.Sample.State?.StartsWith("active|", StringComparison.Ordinal) == true)
             .Select(x => x.Event.OccurredAtUtc).Order().ToArray();
         var confirmed = new List<(DateTimeOffset Start, DateTimeOffset End)>();
         for (var i = 0; i + 1 < ordered.Count; i++)

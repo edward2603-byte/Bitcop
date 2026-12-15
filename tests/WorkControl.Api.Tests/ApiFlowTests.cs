@@ -89,6 +89,25 @@ public sealed class ApiFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Three_minute_signal_does_not_make_device_appear_offline_after_90_seconds()
+    {
+        var id = Guid.NewGuid();
+        var timestamp = DateTimeOffset.UtcNow.AddSeconds(-120);
+        using (var scope = _factory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<WorkControlDbContext>();
+            db.Devices.Add(new Device { Id = id, EmployeeId = _employeeId, AgentId = "synthetic-three-minute", ComputerName = "SYNTHETIC-THREE-MINUTE", Status = DeviceStatuses.Active, LastSeenAtUtc = timestamp });
+            db.AgentEvents.Add(new AgentEvent { Id = Guid.NewGuid(), DeviceId = id, EventId = Guid.NewGuid(), EventType = "activity.status", OccurredAtUtc = timestamp, ReceivedAtUtc = timestamp, PayloadJson = "{\"state\":\"active\",\"sampleIntervalSeconds\":180}" });
+            await db.SaveChangesAsync();
+        }
+        await LoginAsync("admin@test.local", Password);
+        var rows = await _client!.GetFromJsonAsync<List<DashboardRow>>("/api/dashboard?includeDetails=false");
+        var row = Assert.Single(rows!, item => item.DeviceId == id);
+        Assert.Equal("На связи", row.Status);
+        Assert.Equal("Активен", row.ActivityState);
+    }
+
+    [Fact]
     public async Task Synthetic_dashboard_100_devices_full_day_reports_http_latency()
     {
         var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.Local).DateTime.AddDays(-2));

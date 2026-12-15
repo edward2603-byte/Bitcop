@@ -290,7 +290,7 @@ app.MapGet("/api/dashboard", async (Guid? groupId, DateOnly? date, bool? archive
     var now = DateTimeOffset.UtcNow;
     var day = ActivityDay.Create(date, now, TimeZoneInfo.Local);
     if (day is null) return Results.BadRequest("Дата недоступна или её граница неоднозначна в часовом поясе сервера.");
-    var onlineSeconds = Math.Max(1, configuration.GetValue("Presence:OnlineThresholdSeconds", 90));
+    var onlineSeconds = Math.Max(1, configuration.GetValue("Presence:OnlineThresholdSeconds", 270));
     var gapSeconds = Math.Max(1, configuration.GetValue("Telemetry:MaximumSignalGapSeconds", 90));
     var events = await activityQuery.LoadAsync(devices.Select(d => d.Id).ToArray(), day, now, onlineSeconds, ct);
     var rows = devices.Select(device =>
@@ -320,7 +320,7 @@ app.MapGet("/api/agent/v1/my-activity", async (DateOnly? date, ClaimsPrincipal p
     var day = ActivityDay.Create(date, now, TimeZoneInfo.Local);
     if (day is null) return Results.BadRequest("Дата недоступна или её граница неоднозначна в часовом поясе сервера.");
     var gap = Math.Max(1, configuration.GetValue("Telemetry:MaximumSignalGapSeconds", 90));
-    var freshness = Math.Max(1, configuration.GetValue("Presence:OnlineThresholdSeconds", 90));
+    var freshness = Math.Max(1, configuration.GetValue("Presence:OnlineThresholdSeconds", 270));
     var events = (await activityQuery.LoadAsync([device.Id], day, now, freshness, ct))[device.Id];
     var (summary, timeline) = ActivityQueryService.Calculate(events, day, gap);
     var online = device.LastSeenAtUtc > now.AddSeconds(-freshness);

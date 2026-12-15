@@ -59,27 +59,31 @@ public static class ActivityMetrics
             first, last);
     }
 
-    internal static string? SampleState(string? payload)
+    internal static string? SampleState(string? payload) => Sample(payload).State;
+
+    internal static (string? State, int IntervalSeconds) Sample(string? payload)
     {
         try
         {
             using var document = JsonDocument.Parse(payload ?? "null");
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("state", out var stateElement) ||
-                stateElement.ValueKind != JsonValueKind.String || stateElement.GetString() is not ("active" or "idle")) return null;
+                stateElement.ValueKind != JsonValueKind.String || stateElement.GetString() is not ("active" or "idle")) return (null, 0);
             var state = stateElement.GetString();
             var mode = root.TryGetProperty("testMode", out var value)
                 ? value.ValueKind == JsonValueKind.String ? value.GetString() : null : "legacy";
-            if (mode is not ("real" or "synthetic" or "local" or "legacy")) return null;
+            if (mode is not ("real" or "synthetic" or "local" or "legacy")) return (null, 0);
             var session = "legacy";
             if (root.TryGetProperty("sessionId", out var sessionElement))
             {
-                if (sessionElement.ValueKind != JsonValueKind.String || !Guid.TryParse(sessionElement.GetString(), out var id) || id == Guid.Empty) return null;
+                if (sessionElement.ValueKind != JsonValueKind.String || !Guid.TryParse(sessionElement.GetString(), out var id) || id == Guid.Empty) return (null, 0);
                 session = id.ToString("D");
             }
-            return $"{state}|{mode}|{session}";
+            var interval = root.TryGetProperty("sampleIntervalSeconds", out var intervalElement) &&
+                intervalElement.ValueKind == JsonValueKind.Number && intervalElement.TryGetInt32(out var seconds) && seconds == 180 ? 180 : 0;
+            return ($"{state}|{mode}|{session}", interval);
         }
-        catch (JsonException) { return null; }
+        catch (JsonException) { return (null, 0); }
     }
 
     private static bool TryReadPayload(string? payloadJson, out string? state, out bool longAbsence)

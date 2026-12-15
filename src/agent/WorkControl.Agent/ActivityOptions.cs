@@ -2,6 +2,7 @@ namespace WorkControl.Agent;
 
 public sealed record ActivityOptions(long IdleThresholdSeconds, long LongAbsenceThresholdSeconds)
 {
+    public const int SampleIntervalSeconds = 180;
     public const long DefaultIdleThresholdSeconds = 60;
     public const long DefaultLongAbsenceThresholdSeconds = 300;
 

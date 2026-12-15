@@ -15,6 +15,32 @@ public class ActivityMetricsTests
     private const string Active = "{\"state\":\"active\"}";
     private const string Idle = "{\"state\":\"idle\"}";
 
+    [Fact]
+    public void Three_minute_samples_are_estimated_without_reinterpreting_legacy_history()
+    {
+        const string current = "{\"state\":\"active\",\"sampleIntervalSeconds\":180}";
+        var old = ActivityMetrics.GetActivitySummary([Signal(0, Active), Signal(180, Active)], Start, Start.AddSeconds(180), 90);
+        var updated = ActivityMetrics.GetActivitySummary([Signal(0, current), Signal(180, current)], Start, Start.AddSeconds(180), 90);
+        var mixed = ActivityMetrics.GetActivitySummary([Signal(0, Active), Signal(180, current)], Start, Start.AddSeconds(180), 90);
+        var idle = ActivityMetrics.GetActivitySummary([Signal(0, "{\"state\":\"idle\",\"sampleIntervalSeconds\":180}"), Signal(180, "{\"state\":\"idle\",\"sampleIntervalSeconds\":180}")], Start, Start.AddSeconds(180), 90);
+        Assert.Equal(0, old.ActiveSeconds);
+        Assert.Equal(180, updated.ActiveSeconds);
+        Assert.Equal(180, idle.IdleSeconds);
+        Assert.Equal(0, mixed.ActiveSeconds);
+        var atLimit = ActivityMetrics.GetActivitySummary([Signal(0, current), Signal(270, current)], Start, Start.AddSeconds(270), 90);
+        Assert.Equal(270, atLimit.ActiveSeconds);
+        var tooLong = ActivityMetrics.GetActivitySummary([Signal(0, current), Signal(271, current)], Start, Start.AddSeconds(271), 90);
+        Assert.Equal(0, tooLong.ActiveSeconds);
+    }
+
+    [Fact]
+    public void Unrecognized_interval_does_not_extend_observation_gap()
+    {
+        const string invalid = "{\"state\":\"active\",\"sampleIntervalSeconds\":99999}";
+        var summary = ActivityMetrics.GetActivitySummary([Signal(0, invalid), Signal(180, invalid)], Start, Start.AddSeconds(180), 90);
+        Assert.Equal(0, summary.ActiveSeconds);
+    }
+
     [Theory]
     [InlineData(13 * 3600)] [InlineData(18 * 3600 + 30 * 60)]
     public void Activity_is_not_filtered_by_lunch_or_evening(int second)

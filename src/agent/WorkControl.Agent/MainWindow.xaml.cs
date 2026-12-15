@@ -73,7 +73,7 @@ public partial class MainWindow : Window
         ApiUrlBox.Text = settings.ApiUrl;
         AgentIdBox.Text = settings.AgentId;
 
-        _heartbeat = new PeriodicActivityCapture(TimeSpan.FromSeconds(30), CaptureHeartbeat,
+        _heartbeat = new PeriodicActivityCapture(TimeSpan.FromSeconds(ActivityOptions.SampleIntervalSeconds), CaptureHeartbeat,
             _ => PostCaptureError());
         _idleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _idleTimer.Tick += (_, _) => IdleTickGuard.Run(CheckLongIdle, () =>
@@ -257,7 +257,7 @@ public partial class MainWindow : Window
         _store.Enqueue(new AgentControlEvent(Guid.NewGuid(), settings.AgentId, "activity.status", at,
             JsonSerializer.Serialize(new { state = activity.State, idleSeconds = activity.IdleSeconds,
                 longAbsence = activity.IsLongAbsence, testMode = AgentProfile.IsRealPilot ? "real" : AgentProfile.IsSyntheticPilot ? "synthetic" : "local",
-                sessionId = _observationSessionId })));
+                sessionId = _observationSessionId, sampleIntervalSeconds = ActivityOptions.SampleIntervalSeconds })));
         return activity;
     }
 
