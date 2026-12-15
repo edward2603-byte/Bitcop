@@ -7,12 +7,13 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2"><PrivateAssets>all</PrivateAssets></PackageReference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../tools/two-pc-pilot/OneClick/ProfileTemporaryFile.cs" Link="ProfileTemporaryFile.cs" />
+    <Compile Include="../../tools/two-pc-pilot/ClientSetup/InstallPathGuard.cs" Link="InstallPathGuard.cs" />
     <ProjectReference Include="../../tools/Packaging/WorkControl.Packaging.csproj" />
     <ProjectReference Include="../../src/server/WorkControl.Api/WorkControl.Api.csproj" />
     <ProjectReference Include="../../src/agent/WorkControl.Agent/WorkControl.Agent.csproj" />

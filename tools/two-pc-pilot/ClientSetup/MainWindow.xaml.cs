@@ -163,7 +163,7 @@ public partial class MainWindow : Window
                 string.Equals(managedKey?.GetValue("ExecutablePath") as string, managedAgent, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(managedKey?.GetValue("UserSid") as string, WindowsIdentity.GetCurrent().User?.Value, StringComparison.OrdinalIgnoreCase);
             var installRoot = isManaged ? Path.GetDirectoryName(managedAgent)! : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkControl", "ClientVersions", version);
-            if (!isManaged) Directory.CreateDirectory(installRoot);
+            if (!isManaged) InstallPathGuard.EnsureDirectory(installRoot);
             if ((File.GetAttributes(installRoot) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Папка установки является ссылкой.");
             foreach (var entry in manifest.GetProperty("files").EnumerateArray())
             {
@@ -172,7 +172,7 @@ public partial class MainWindow : Window
                 var subpath = relative[6..].Replace('/', Path.DirectorySeparatorChar);
                 var target = Path.GetFullPath(Path.Combine(installRoot, subpath));
                 if (!target.StartsWith(installRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Неверный путь установки.");
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                InstallPathGuard.EnsureDirectory(Path.GetDirectoryName(target)!);
                 for (var parent = Path.GetDirectoryName(target); parent is not null && parent.StartsWith(installRoot, StringComparison.OrdinalIgnoreCase); parent = Path.GetDirectoryName(parent))
                     if ((File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Каталог установки является ссылкой.");
                 if (!isManaged && !File.Exists(target)) File.Copy(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)), target, overwrite: false);
