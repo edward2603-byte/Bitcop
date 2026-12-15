@@ -72,7 +72,7 @@ src/agent/WorkControl.Agent/LocalEventStore.cs	проверен; исправл�
 src/agent/WorkControl.Agent/MainWindow.xaml	прочитан; WPF компилируется; реальный UX/DPI отдельно	TASK-022
 src/agent/WorkControl.Agent/MainWindow.xaml.cs	проверен; исправлен; ограничения см. реестр	25b951e
 src/agent/WorkControl.Agent/ManagedStartup.cs	проверен; ограничения см. реестр	25b951e
-src/agent/WorkControl.Agent/MyActivity.cs	прочитан; поведение при отказах проверено частично	25b951e
+src/agent/WorkControl.Agent/MyActivity.cs	прочитан; добавлена проверка неполной шкалы и совместимости старого ответа; реальный WPF не испытывался	25b951e
 src/agent/WorkControl.Agent/TrayIconFactory.cs	прочитан; освобождение GDI handles проверено статически	TASK-022
 src/agent/WorkControl.Agent/UserActivityProbe.cs	проверен; ограничения см. реестр	25b951e
 src/agent/WorkControl.Agent/WorkControl.Agent.csproj	прочитан; сборка .NET/WPF проверена	TASK-022
@@ -134,7 +134,7 @@ src/web/tsconfig.json	прочитан; статическая проверка 
 src/web/tsconfig.node.json	прочитан; статическая проверка конфигурации	25b951e
 src/web/vite.config.ts	прочитан; статическая проверка конфигурации	25b951e
 tests/WorkControl.Api.Tests/ActivityMetricsTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
-tests/WorkControl.Api.Tests/ActivityQueryTests.cs	частично проверен; затронутые сценарии покрыты тестами	25b951e
+tests/WorkControl.Api.Tests/ActivityQueryTests.cs	прочитан; синтетические сценарии миграции и границ суток автоматизированы	25b951e
 tests/WorkControl.Api.Tests/AdminAuthenticationTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
 tests/WorkControl.Api.Tests/AgentBehaviorTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e
 tests/WorkControl.Api.Tests/AgentContractsTests.cs	прочитан; полный локальный прогон тестов прошёл	25b951e

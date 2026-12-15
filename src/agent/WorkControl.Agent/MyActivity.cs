@@ -20,7 +20,10 @@ public static class MyActivityClient
         request.Headers.Authorization = new AuthenticationHeaderValue("WorkControl", $"{credential.KeyId}.{credential.Secret}");
         using var response = await client.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<MyActivityResponse>(cancellationToken: ct)
+        var data = await response.Content.ReadFromJsonAsync<MyActivityResponse>(cancellationToken: ct)
             ?? throw new InvalidOperationException("Сервер не вернул сводку.");
+        if (data.Timeline is null || data.Timeline.Segments is null || data.Timeline.Segments.Any(segment => segment is null))
+            throw new InvalidOperationException("Сервер вернул неполную сводку.");
+        return data;
     }
 }
