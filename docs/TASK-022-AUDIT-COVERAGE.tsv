@@ -121,7 +121,7 @@ src/web/src/components/DayStructure.tsx	проверен; исправлена �
 src/web/src/components/EmployeeActions.test.tsx	проверен; исправлен; ограничения см. реестр	25b951e
 src/web/src/components/EmployeeActions.tsx	проверен; исправлен; ограничения см. реестр	25b951e
 src/web/src/components/EmployeeCreation.test.tsx	прочитан; добавлен тест ошибки обновления после сохранения	25b951e
-src/web/src/components/EmployeeCreation.tsx	частично проверен; исправлено сообщение при ошибке обновления	25b951e
+src/web/src/components/EmployeeCreation.tsx	прочитан; исправлены сообщения о неопределённом результате сохранения и обновлении списка	25b951e
 src/web/src/components/IdleExplanations.test.tsx	проверен; исправлен; ограничения см. реестр	25b951e
 src/web/src/components/IdleExplanations.tsx	проверен; исправлен; ограничения см. реестр	25b951e
 src/web/src/components/ScheduleSummary.tsx	прочитан; ссылок в проекте не найдено; оставлен	25b951e

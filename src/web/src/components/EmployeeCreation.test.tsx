@@ -47,3 +47,22 @@ it('после редактирования сообщает о сохранен
   fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
   expect(await screen.findByText('Изменения сохранены. Не удалось обновить справочник; обновите страницу.')).toBeInTheDocument();
 });
+
+it.each(['network', 'server'])('при ошибке %s не утверждает, что запись не сохранена', async failure => {
+  const employee = { lastName: 'Тестов', firstName: 'Тест', middleName: 'Тестович', department: 'Отдел', group: 'Группа', jobTitle: 'Специалист', phone: '', email: '' };
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    if (path === '/api/admin/organization-structure') return response([]);
+    if (path === '/api/auth/csrf') return response({ token: 'test-csrf' });
+    if (path === '/api/admin/employees/person-1' && !init?.method) return response(employee);
+    if (path === '/api/admin/employees/person-1' && init?.method === 'POST') {
+      if (failure === 'network') throw new TypeError('network failure');
+      return { ok: false, status: 500 } as Response;
+    }
+    throw new Error('unexpected request');
+  }));
+  render(<EmployeeCreation employeeId="person-1" onCreated={vi.fn()} />);
+  await screen.findByDisplayValue('Тестов');
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+  expect(await screen.findByText(/Не удалось подтвердить сохранение/)).toHaveTextContent('Проверьте данные сотрудника перед повторной попыткой.');
+});
