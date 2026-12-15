@@ -91,7 +91,7 @@ src/server/WorkControl.Api/Migrations/20261124125922_RestoreLegacyAgentEvents.cs
 src/server/WorkControl.Api/Migrations/202612020001_EmployeeDetails.cs	прочитан; синтетическая SQLite; PostgreSQL не испытан	25b951e
 src/server/WorkControl.Api/Migrations/202612020002_EnrollmentEmployee.cs	прочитан; синтетическая SQLite; PostgreSQL не испытан	25b951e
 src/server/WorkControl.Api/Migrations/202612050001_EventQueryIndexes.cs	прочитан; SQLite и временные границы проверены; PostgreSQL не испытан	25b951e
-src/server/WorkControl.Api/Migrations/WorkControlDbContextModelSnapshot.cs	генерируемый; проверка согласованности ожидается	25b951e
+src/server/WorkControl.Api/Migrations/WorkControlDbContextModelSnapshot.cs	генерируемый; миграция тестовой SQLite и HasPendingModelChanges проверяются автоматическими тестами; рабочая база не изменялась	25b951e
 src/server/WorkControl.Api/Modules/Telemetry/ActivityDay.cs	проверен; ограничения см. реестр	25b951e
 src/server/WorkControl.Api/Modules/Telemetry/ActivityMetrics.cs	проверен; исправлен; ограничения см. реестр	25b951e
 src/server/WorkControl.Api/Modules/Telemetry/ActivityQueryService.cs	проверен; ограничения см. реестр	25b951e
@@ -107,7 +107,7 @@ src/server/WorkControl.Api/WorkControl.Api.csproj	прочитан; статич
 src/server/WorkControl.Api/appsettings.Development.json	прочитан; статическая проверка конфигурации	25b951e
 src/server/WorkControl.Api/appsettings.json	прочитан; статическая проверка конфигурации	25b951e
 src/web/index.html	прочитан; статическая проверка конфигурации	25b951e
-src/web/package-lock.json	генерируемый; проверка согласованности ожидается	25b951e
+src/web/package-lock.json	генерируемый; npm ls --all и сборка/веб-тесты текущих установленных зависимостей; повторная чистая установка не проводилась	25b951e
 src/web/package.json	прочитан; статическая проверка конфигурации	25b951e
 src/web/src/App.test.tsx	проверен; ограничения см. реестр	25b951e
 src/web/src/App.tsx	проверен; ограничения см. реестр	25b951e
