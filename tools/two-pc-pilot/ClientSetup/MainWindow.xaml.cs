@@ -90,6 +90,10 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Доверие сертификату не подтверждено.");
             if (MessageBox.Show($"Разрешить добавить одну локальную запись {ServerName} → {ServerIp}? Потребуется запрос администратора Windows.", "WorkControl — локальное имя", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 throw new InvalidOperationException("Изменение локального имени не подтверждено.");
+            var helperManifestEntries = manifest.GetProperty("files").EnumerateArray()
+                .Where(x => x.GetProperty("path").GetString() == "hosts-setup/WorkControl.HostsSetup.exe").ToArray();
+            if (helperManifestEntries.Length != 1) throw new InvalidOperationException("Помощник не найден в манифесте.");
+            using var helperLease = InstallPathGuard.AcquireVerifiedFile(hostSetup, helperManifestEntries[0].GetProperty("sha256").GetString() ?? "");
             var setupStart = new ProcessStartInfo(hostSetup) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
             setupStart.ArgumentList.Add("--client");
             using var setup = Process.Start(setupStart) ?? throw new InvalidOperationException("Запрос администратора не запущен.");
@@ -163,7 +167,8 @@ public partial class MainWindow : Window
                 string.Equals(managedKey?.GetValue("ExecutablePath") as string, managedAgent, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(managedKey?.GetValue("UserSid") as string, WindowsIdentity.GetCurrent().User?.Value, StringComparison.OrdinalIgnoreCase);
             var installRoot = isManaged ? Path.GetDirectoryName(managedAgent)! : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkControl", "ClientVersions", version);
-            if (!isManaged) InstallPathGuard.EnsureDirectory(installRoot);
+            if (isManaged && !Directory.Exists(installRoot)) throw new InvalidOperationException("Папка системной установки отсутствует.");
+            using var installDirectoryLease = InstallPathGuard.AcquireDirectory(installRoot);
             if ((File.GetAttributes(installRoot) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Папка установки является ссылкой.");
             foreach (var entry in manifest.GetProperty("files").EnumerateArray())
             {
@@ -172,7 +177,7 @@ public partial class MainWindow : Window
                 var subpath = relative[6..].Replace('/', Path.DirectorySeparatorChar);
                 var target = Path.GetFullPath(Path.Combine(installRoot, subpath));
                 if (!target.StartsWith(installRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Неверный путь установки.");
-                InstallPathGuard.EnsureDirectory(Path.GetDirectoryName(target)!);
+                using var targetDirectoryLease = InstallPathGuard.AcquireDirectory(Path.GetDirectoryName(target)!);
                 for (var parent = Path.GetDirectoryName(target); parent is not null && parent.StartsWith(installRoot, StringComparison.OrdinalIgnoreCase); parent = Path.GetDirectoryName(parent))
                     if ((File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Каталог установки является ссылкой.");
                 if (!isManaged && !File.Exists(target)) File.Copy(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)), target, overwrite: false);
@@ -232,9 +237,7 @@ public partial class MainWindow : Window
                 .Where(x => x.GetProperty("path").GetString() == "hosts-setup/WorkControl.HostsSetup.exe").ToArray();
             if (entries.Length != 1 || !File.Exists(helper) || (File.GetAttributes(helper) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidOperationException("Помощник отмены не найден в манифесте.");
-            await using (var input = File.OpenRead(helper))
-                if (!Convert.ToHexString(await SHA256.HashDataAsync(input)).Equals(entries[0].GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Помощник отмены изменён; запуск остановлен.");
+            using var helperLease = InstallPathGuard.AcquireVerifiedFile(helper, entries[0].GetProperty("sha256").GetString() ?? "");
             if (hostsAdded)
             {
                 var start = new ProcessStartInfo(helper) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using WorkControl.PilotClientSetup;
 using Xunit;
 
@@ -31,9 +32,35 @@ public sealed class InstallerPathRiskTests
             var safe = Path.Combine(install, "ordinary", "nested");
             InstallPathGuard.EnsureDirectory(safe);
             Assert.True(Directory.Exists(safe));
+            var parent = Path.GetDirectoryName(safe)!;
+            var renamed = parent + "-renamed";
+            using (InstallPathGuard.AcquireDirectory(safe))
+                Assert.ThrowsAny<IOException>(() => Directory.Move(parent, renamed));
+            Directory.Move(parent, renamed);
+            Directory.Move(renamed, parent);
             var file = Path.Combine(install, "not-a-directory");
             File.WriteAllText(file, "synthetic");
             Assert.Throws<InvalidOperationException>(() => InstallPathGuard.EnsureDirectory(Path.Combine(file, "nested")));
+            var expectedHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)));
+            Assert.Throws<InvalidOperationException>(() => InstallPathGuard.AcquireVerifiedFile(file, new string('0', 64)));
+            using (InstallPathGuard.AcquireVerifiedFile(file, expectedHash))
+            {
+                Assert.ThrowsAny<IOException>(() => File.WriteAllText(file, "changed"));
+                Assert.ThrowsAny<IOException>(() => File.Move(file, file + "-renamed"));
+            }
+            File.WriteAllText(file, "after release");
+            var executable = Path.Combine(install, "launch-test.exe");
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), executable);
+            var executableHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(executable)));
+            using (InstallPathGuard.AcquireVerifiedFile(executable, executableHash))
+            using (var launch = Process.Start(new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false, CreateNoWindow = true, ArgumentList = { "/c", "exit", "0" }
+            })!)
+            {
+                Assert.True(launch.WaitForExit(10000));
+                Assert.Equal(0, launch.ExitCode);
+            }
         }
         finally
         {
