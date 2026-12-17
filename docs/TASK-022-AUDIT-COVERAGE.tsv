@@ -245,3 +245,9 @@ docs/TASK-022-AUDIT-COVERAGE.md	документация текущего эта
 docs/TASK-022-AUDIT-COVERAGE.tsv	документация текущего этапа; не заменяет проверку кода	TASK-022
 docs/TASK-022-BENCHMARKS.md	документация текущего этапа; не заменяет проверку кода	TASK-022
 docs/TASK-022-RESULT.md	документация текущего этапа; не заменяет проверку кода	TASK-022
+docs/TASK-022-ARCHITECTURE.md	карта компонентов и ограничений; сверена с отчётом и исходниками	TASK-022
+docs/TASK-022-HANDOFF.md	порядок передачи и ограничения развёртывания; отдельные реальные испытания остаются в TASK-023/024	TASK-022
+tests/WorkControl.Api.Tests/InstallerPathRiskTests.cs	изолированные тесты путей и блокировки исполняемого файла; реальная установка и UAC отдельно	TASK-022
+tests/WorkControl.Api.Tests/MyActivityClientTests.cs	тесты неполной и исторической сводки; реальное окно отдельно	TASK-022
+tools/two-pc-pilot/ClientSetup/InstallPathGuard.cs	проверка путей и удержание дескрипторов изучены; негативные тесты на Windows, происхождение манифеста отдельно	TASK-022
+tests/WorkControl.Api.Tests/Task022MatchingDatabasesTests.cs	две независимые синтетические SQLite с одинаковыми событиями, integrity/FK и размерами до/после checkpoint; исходная ревизия отдельно не запускалась	TASK-022

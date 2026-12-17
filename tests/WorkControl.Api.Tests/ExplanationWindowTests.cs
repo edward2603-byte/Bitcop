@@ -42,6 +42,27 @@ public sealed class ExplanationWindowTests
         Assert.True(closed);
     });
 
+    [Fact]
+    public Task Close_during_pending_transaction_does_not_discard_answer_or_submit_twice() => RunSta(async () =>
+    {
+        var calls = 0;
+        var transaction = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var window = Create(_ => { calls++; return transaction.Task; });
+        ((TextBox)window.FindName("AnswerBox")).Text = "Синтетический ответ";
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+
+        Click(window);
+        window.Close();
+        Assert.False(closed);
+        Assert.Equal(1, calls);
+
+        transaction.SetResult(true);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Assert.True(closed);
+        Assert.Equal(1, calls);
+    });
+
     private static ExplanationWindow Create(Func<string, Task<bool>> save) => new(
         new IdlePeriod(Guid.NewGuid(), Guid.NewGuid(), "SYNTHETIC", "synthetic", null, null, true, null, null, "pending", null),
         save, () => false);
